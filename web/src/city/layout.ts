@@ -2,10 +2,10 @@ import { type CityGraph, type FileNode, type FolderNode, ROOT_ID } from '@codeve
 import { type Rect, inset, squarify } from './treemap.ts';
 
 /** All lengths are in world units. x and z lie on the ground, y points up. */
-export const STREET = 2.4; // between buildings
-export const AVENUE = 5; // between districts, on top of the space inside each one
-export const DISTRICT_PADDING = 2.2;
-export const PLATFORM_STEP = 1.6; // height added by each folder level
+export const STREET = 3.2; // between buildings
+export const AVENUE = 8.4; // between districts
+export const DISTRICT_PADDING = 2.4; // from the edge of a platform to its outermost street
+export const PLATFORM_STEP = 1.1; // height added by each folder level
 export const MIN_SIDE = 3.6;
 export const MIN_HEIGHT = 2.5;
 const MAX_ASPECT = 1.6;
@@ -25,6 +25,10 @@ export interface Building {
   warning: boolean;
   loc: number | null;
   complexity: number | null;
+  /** Its piece of land, up to the middle of the streets around it. */
+  lot: Rect;
+  /** Index of its district. */
+  district: number;
 }
 
 export interface District {
@@ -36,6 +40,10 @@ export interface District {
   /** Center, and height of the platform's surface. */
   x: number; y: number; z: number;
   width: number; depth: number;
+  /** Its piece of land in the surrounding district, up to the middle of the streets. null for the city itself. */
+  lot: Rect | null;
+  /** Index of the surrounding district, or -1. */
+  parent: number;
 }
 
 export interface CityLayout {
@@ -135,9 +143,10 @@ function place(root: Folder, ground: Rect): CityLayout | null {
     fits = false;
   };
 
-  const visit = (folder: Folder, rect: Rect, level: number): void => {
+  const visit = (folder: Folder, rect: Rect, level: number, lot: Rect | null, parent: number): void => {
     const y = level * PLATFORM_STEP;
-    districts.push({ id: folder.id, name: folder.name, level, y, ...center(rect), width: rect.width, depth: rect.depth });
+    const index = districts.length;
+    districts.push({ id: folder.id, name: folder.name, level, y, ...center(rect), width: rect.width, depth: rect.depth, lot, parent });
     const plots = folder.plots.map((plot) => ({ plot, area: plotArea(plot) }))
       .sort((a, b) => b.area - a.area || (a.plot.id < b.plot.id ? -1 : 1));
     const cells = squarify(plots.map((p) => p.area), inset(rect, DISTRICT_PADDING));
@@ -146,7 +155,7 @@ function place(root: Folder, ground: Rect): CityLayout | null {
       if ('folder' in plot) {
         const plaza = inset(cell, AVENUE / 2);
         const inner = Math.min(plaza.width, plaza.depth) - 2 * DISTRICT_PADDING;
-        if (inner >= MIN_SIDE + STREET) visit(plot.folder, plaza, level + 1);
+        if (inner >= MIN_SIDE + STREET) visit(plot.folder, plaza, level + 1, cell, index);
         else enlarge(plot);
         continue;
       }
@@ -168,12 +177,12 @@ function place(root: Folder, ground: Rect): CityLayout | null {
         y, ...center(cell), width, depth, height: heightFor(file.metrics.complexity),
         seed: hash(file.id), lit: file.metrics.complexity !== null,
         warning: file.warning !== null && file.metrics.complexity !== null,
-        loc: file.metrics.loc, complexity: file.metrics.complexity,
+        loc: file.metrics.loc, complexity: file.metrics.complexity, lot: cell, district: index,
       });
     }
   };
 
-  visit(root, ground, 1);
+  visit(root, ground, 1, null, -1);
   if (!fits) return null;
   return {
     width: ground.width, depth: ground.depth, districts, buildings,

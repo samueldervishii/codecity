@@ -1,13 +1,14 @@
 /** A little noise, about one step of an 8-bit screen, hides banding in dark gradients. */
-const DITHER = /* glsl */ `
+export const DITHER = /* glsl */ `
 vec3 dither(vec3 color) {
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   return color * (1.0 + noise * 0.09) + noise * 0.0003;
 }`;
 
-const FOG = /* glsl */ `
+export const FOG = /* glsl */ `
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uDim; // 1, or less while one building is in focus
 vec3 applyFog(vec3 color, float dist) {
   float f = dist * uFogDensity;
   return mix(uFogColor, color, exp(-f * f));
@@ -21,6 +22,7 @@ attribute vec3 iPosition;
 attribute vec3 iSize;
 attribute vec3 iColor;
 attribute vec3 iInfo; // seed, lit, index
+attribute float iFocus; // see Buildings.tsx
 uniform float uRound;
 varying vec3 vNormal;
 varying vec3 vWorld;
@@ -32,8 +34,10 @@ flat varying float vLength;
 flat varying float vTop;
 flat varying vec3 vInfo;
 flat varying float vFace;
+flat varying float vFocus;
 
 void main() {
+  vFocus = iFocus;
   vec3 world = position * iSize + iPosition;
   vNormal = normalize(normal / iSize);
   vWorld = world;
@@ -62,6 +66,9 @@ flat varying float vLength;
 flat varying float vTop;
 flat varying vec3 vInfo;
 flat varying float vFace;
+flat varying float vFocus;
+uniform vec3 uIncoming;
+uniform vec3 uOutgoing;
 
 // Integer hash: gives the same windows on every GPU.
 float random(ivec3 p, uint seed) {
@@ -100,13 +107,16 @@ void main() {
   float hover = 1.0 - step(0.5, abs(vInfo.z - uHover));
   float facing = 0.62 + 0.38 * dot(normalize(vNormal), normalize(vec3(0.45, 0.35, 0.8)));
   vec3 color;
+  // While one building is in focus, its neighbors wear the color of the route that joins them.
+  vec3 trimColor = lit > 0.5 ? vColor * 1.05 : GRAY * 1.9;
+  if (vFocus > 1.5) trimColor = vFocus > 3.5 ? vec3(1.3) : vFocus > 2.5 ? uOutgoing : uIncoming;
 
   if (vRoof > 0.5) {
     // Roofs carry the language color, because from far above they are all one sees.
     float line = max(fwidth(vEdge), 0.0001);
     float width = max(0.3, line * 1.2);
     float rim = 1.0 - smoothstep(width - line, width + line, vEdge);
-    color = lit > 0.5 ? vColor * mix(0.26, 0.95, rim) : GRAY * mix(1.3, 2.4, rim);
+    color = lit > 0.5 ? mix(vColor * 0.26, trimColor * 0.95, rim) : mix(GRAY * 1.3, trimColor * 1.2, rim);
   } else {
     float ground = smoothstep(0.0, 7.0, vWall.y);
     vec3 wall = lit > 0.5 ? mix(vec3(0.012, 0.016, 0.036), vColor * 0.15, 0.55) : GRAY;
@@ -126,10 +136,11 @@ void main() {
     float fromTop = vTop - vWall.y;
     float line = fwidth(fromTop);
     float trim = 1.0 - smoothstep(0.34 - line, 0.34 + line, fromTop);
-    color = mix(color, lit > 0.5 ? vColor * 1.05 : GRAY * 1.9, trim);
+    color = mix(color, trimColor, trim);
   }
 
-  color = mix(color, color * 1.6 + vColor * 0.14 + 0.07, hover);
+  color *= vFocus < 0.5 ? uDim : 1.0;
+  color = mix(color, color * 1.6 + vColor * 0.14 + 0.07, max(hover, step(3.5, vFocus)));
   gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), 1.0);
 }`;
 
@@ -174,7 +185,7 @@ void main() {
   } else {
     color = mix(color * 0.6, border * 0.4, smoothstep(-1.6, 0.0, vLocal.y));
   }
-  gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), 1.0);
+  gl_FragColor = vec4(applyFog(color * mix(uDim, 1.0, 0.45), distance(vWorld, cameraPosition)), 1.0);
 }`;
 
 export const groundVertex = /* glsl */ `
@@ -247,5 +258,5 @@ varying float vMast;
 varying vec3 vWorld;
 void main() {
   vec3 color = mix(vec3(3.4, 0.55, 0.12) * vPulse, vec3(0.12, 0.13, 0.17), vMast);
-  gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), 1.0);
+  gl_FragColor = vec4(applyFog(color * uDim, distance(vWorld, cameraPosition)), 1.0);
 }`;

@@ -5,6 +5,10 @@ import { Color } from 'three';
 export const HORIZON = new Color('#0b1129');
 export const ZENITH = new Color('#020309');
 
+/** Routes of the selected building. Neither is close to a language color. */
+export const INCOMING = '#4df3ff';
+export const OUTGOING = '#ff4fc3';
+
 /** Window grid per silhouette: cell width and height in world units, then the lit share of a cell. */
 export const WINDOWS: Record<ShapeId, [number, number, number, number]> = {
   setback: [1.2, 1.5, 0.56, 0.58],

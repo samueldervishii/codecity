@@ -33,7 +33,12 @@ progress { display: block; width: 100%; accent-color: #ffc766; }
 .tooltip strong { font-size: 14px; color: #fff; overflow-wrap: anywhere; }
 .tooltip .warning { color: #ff9a62; }
 
-.controls { position: absolute; bottom: 16px; left: 50%; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 8px 14px; font-size: 13px; color: #a3aecd; background: rgb(8 12 28 / .84); border-radius: 8px; transform: translateX(-50%); pointer-events: none; }
+.bottom { position: absolute; bottom: 16px; left: 50%; display: grid; justify-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); pointer-events: none; }
+.selection { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; padding: 8px 14px; font-size: 14px; color: #dfe6fb; background: rgb(8 12 28 / .92); border: 1px solid #38446e; border-radius: 8px; }
+.selection strong { color: #fff; overflow-wrap: anywhere; }
+.selection i { display: inline-block; width: 18px; height: 4px; margin-right: 7px; vertical-align: middle; border-radius: 2px; }
+.selection .dashed { background: repeating-linear-gradient(90deg, #dfe6fb 0 5px, transparent 5px 8px); }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; padding: 8px 14px; font-size: 13px; color: #a3aecd; background: rgb(8 12 28 / .84); border-radius: 8px; }
 .controls div { display: flex; gap: 6px; }
 .controls dd { margin: 0; }
 kbd { font: inherit; font-weight: 600; color: #fff; }
@@ -49,6 +54,7 @@ kbd { font: inherit; font-weight: 600; color: #fff; }
 .body p { margin: 10px 0; color: #a3aecd; }
 .body .error { color: #ffd0d0; }
 .body form { margin-top: 14px; }
+.toggle { display: block; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 3px 0; text-align: right; }
 th { font-weight: 400; color: #a3aecd; }

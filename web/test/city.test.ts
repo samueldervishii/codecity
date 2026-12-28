@@ -95,11 +95,14 @@ test('the framed view contains the whole city at any window shape', () => {
     const right = unit(cross(forward, [0, 1, 0]));
     const tan = Math.tan((45 * Math.PI) / 360);
     const points = [[-150, 0, -150], [-150, 0, 150], [150, 0, -150], [150, 0, 150], [-150, 120, -150], [-130, 120, -130]];
+    const across: number[] = [];
     for (const point of points) {
       const p = sub(point, position);
+      across.push(dot(p, right) / dot(p, forward));
       expect(Math.abs(dot(p, right) / dot(p, forward) / tan / aspect)).toBeLessThanOrEqual(1);
       expect(Math.abs(dot(p, cross(right, forward)) / dot(p, forward) / tan)).toBeLessThanOrEqual(1);
     }
+    expect(Math.max(...across) + Math.min(...across)).toBeCloseTo(0, 2); // same margin left and right
   }
 });
 

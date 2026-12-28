@@ -24,21 +24,23 @@ export function frameCity(
   for (const b of city.buildings) box(b.x, b.z, b.width, b.depth, b.y + b.height);
   let target: Vec = [0, 0, 0];
   let distance = 0;
-  // Perspective makes the near half look bigger, so nudge the target until top and bottom margins match.
+  // Perspective makes the near half look bigger, so nudge the target until opposite margins match.
   for (let i = 0; i < 12; i++) {
     distance = 0;
     for (const corner of corners) {
       const p = add(corner, target, -1);
       distance = Math.max(distance, dot(p, back) + Math.max(Math.abs(dot(p, right)) / tanX, Math.abs(dot(p, up)) / tanY));
     }
-    let [top, bottom] = [-Infinity, Infinity];
+    let [top, bottom, east, west] = [-Infinity, Infinity, -Infinity, Infinity];
     for (const corner of corners) {
       const p = add(corner, target, -1);
-      const height = dot(p, up) / (distance - dot(p, back));
-      top = Math.max(top, height);
-      bottom = Math.min(bottom, height);
+      const away = distance - dot(p, back);
+      top = Math.max(top, dot(p, up) / away);
+      bottom = Math.min(bottom, dot(p, up) / away);
+      east = Math.max(east, dot(p, right) / away);
+      west = Math.min(west, dot(p, right) / away);
     }
-    if (i < 11) target = add(target, up, ((top + bottom) / 2) * distance * 0.8);
+    if (i < 11) target = add(add(target, up, ((top + bottom) / 2) * distance * 0.8), right, ((east + west) / 2) * distance * 0.8);
   }
   return { target, position: add(target, back, distance) };
 }

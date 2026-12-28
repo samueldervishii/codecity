@@ -1,7 +1,7 @@
 import type { AnalyzeRequest, JobPhase, JobState } from '@codeverse/shared';
 import { type FormEvent, useState } from 'react';
 
-interface Props { busy: boolean; job: JobState | null; error: string | null; onSubmit: (input: AnalyzeRequest) => void; autoFocus?: boolean }
+interface Props { busy: boolean; job: JobState | null; error: string | null; onSubmit: (input: AnalyzeRequest) => void; autoFocus?: boolean; /** Starting values. */ url?: string; includeTests?: boolean }
 
 const PHASES: Record<JobPhase, string> = {
   queued: 'Queued', resolving: 'Looking up the latest commit', cloning: 'Cloning',
@@ -9,9 +9,9 @@ const PHASES: Record<JobPhase, string> = {
 };
 
 /** URL box, progress and errors. Used on the start page and in the city's panel. */
-export function RepoForm({ busy, job, error, onSubmit, autoFocus }: Props) {
-  const [url, setUrl] = useState('');
-  const [includeTests, setIncludeTests] = useState(false);
+export function RepoForm({ busy, job, error, onSubmit, autoFocus, ...initial }: Props) {
+  const [url, setUrl] = useState(initial.url ?? '');
+  const [includeTests, setIncludeTests] = useState(initial.includeTests ?? false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSubmit({ url, includeTests });

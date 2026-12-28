@@ -1,4 +1,4 @@
-import { type CityGraph, type FileNode, type FolderNode, OTHER_LANGUAGE, ROOT_ID, SCHEMA_VERSION } from '@codeverse/shared';
+import { type CityGraph, type Edge, type FileNode, type FolderNode, OTHER_LANGUAGE, ROOT_ID, SCHEMA_VERSION } from '@codeverse/shared';
 
 /** Small seeded random generator (mulberry32). */
 function random(seed: number): () => number {
@@ -51,11 +51,22 @@ export function syntheticGraph(size = 3000): CityGraph {
       });
     }
   }
+  // Mostly imports from nearby files, plus a few files that everybody uses.
+  const edges = new Map<string, Edge>();
+  files.forEach((file, i) => {
+    for (let count = Math.floor(next() ** 2 * 9); count > 0; count--) {
+      const other = next() < 0.65 ? i + Math.round((next() - 0.5) * 60) : Math.floor(next() ** 4 * size);
+      const target = files[other];
+      if (!target || target === file || file.language === 'other') continue;
+      const status = next() < 0.04 ? 'INFERRED' : 'CONFIRMED';
+      edges.set(`${file.id}\0${target.id}`, { kind: 'imports', source: file.id, target: target.id, status, occurrences: [{ line: count, status }] });
+    }
+  });
   const languages = LANGUAGES.map((language) => ({ ...language })).filter((language) => language.files > 0);
   for (const language of LANGUAGES) language.files = language.loc = 0;
   return {
     schemaVersion: SCHEMA_VERSION, analyzerVersion: 0,
     repo: { owner: 'demo', name: `synthetic-${size}`, url: '', commit: '0'.repeat(40) },
-    options: { includeTests: false }, languages, nodes: [...folders.values(), ...files], edges: [], skipped: [], unresolved: [],
+    options: { includeTests: false }, languages, nodes: [...folders.values(), ...files], edges: [...edges.values()], skipped: [], unresolved: [],
   };
 }
