@@ -106,6 +106,18 @@ test('the framed view contains the whole city at any window shape', () => {
   }
 });
 
+test('a district with one or two files is no larger than they need', () => {
+  const big = Array.from({ length: 24 }, (_, i) => fileNode(`src/f${i}.ts`, 80 + i * 40, 5));
+  const city = layoutCity(graphOf([...big, fileNode('scripts/one.ts', 60, 3), fileNode('web/a.ts', 200, 3), fileNode('web/b.ts', 20, 3)]));
+  for (const [name, files] of [['scripts', ['scripts/one.ts']], ['web', ['web/a.ts', 'web/b.ts']]] as const) {
+    const district = city.districts.find((d) => d.name === name)!;
+    const inside = files.map((id) => building(city, id));
+    const sides = [inside.reduce((sum, b) => sum + b.width + 3.2, 0), inside.reduce((sum, b) => sum + b.depth + 3.2, 0)];
+    expect(Math.min(district.width - 4.8 - sides[0]!, district.depth - 4.8 - sides[1]!)).toBeLessThan(1e-6);
+    expect(district.width * district.depth).toBeLessThan(inside.length * 400);
+  }
+});
+
 test('picks the first building along the ray', () => {
   const box = (x: number, height = 10) => ({ x, y: 0, z: 0, width: 4, depth: 4, height }) as Building;
   const row = [box(20), box(0), box(10, 3)];

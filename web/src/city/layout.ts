@@ -91,6 +91,10 @@ export function layoutCity(graph: Pick<CityGraph, 'nodes'>): CityLayout {
   }
 }
 
+/** Up to this many files, a district is only as large as they need. */
+const SMALL = 2;
+const isSmall = (folder: Folder): boolean => folder.plots.length <= SMALL && folder.plots.every((plot) => 'file' in plot);
+
 const contentArea = (folder: Folder): number => folder.plots.reduce((sum, plot) => sum + plotArea(plot), 0);
 
 const plotArea = (plot: Plot): number => plot.boost
@@ -146,7 +150,9 @@ function place(root: Folder, ground: Rect): CityLayout | null {
   const visit = (folder: Folder, rect: Rect, level: number, lot: Rect | null, parent: number): void => {
     const y = level * PLATFORM_STEP;
     const index = districts.length;
-    districts.push({ id: folder.id, name: folder.name, level, y, ...center(rect), width: rect.width, depth: rect.depth, lot, parent });
+    const firstBuilding = buildings.length;
+    const district: District = { id: folder.id, name: folder.name, level, y, ...center(rect), width: rect.width, depth: rect.depth, lot, parent };
+    districts.push(district);
     const plots = folder.plots.map((plot) => ({ plot, area: plotArea(plot) }))
       .sort((a, b) => b.area - a.area || (a.plot.id < b.plot.id ? -1 : 1));
     const cells = squarify(plots.map((p) => p.area), inset(rect, DISTRICT_PADDING));
@@ -180,6 +186,7 @@ function place(root: Folder, ground: Rect): CityLayout | null {
         loc: file.metrics.loc, complexity: file.metrics.complexity, lot: cell, district: index,
       });
     }
+    if (lot && isSmall(folder)) shrinkToFit(district, buildings.slice(firstBuilding));
   };
 
   visit(root, ground, 1, null, -1);
@@ -188,6 +195,26 @@ function place(root: Folder, ground: Rect): CityLayout | null {
     width: ground.width, depth: ground.depth, districts, buildings,
     height: buildings.reduce((top, b) => Math.max(top, b.y + b.height), PLATFORM_STEP),
   };
+}
+
+/** Moves the one or two buildings of a district together and cuts its platform to their size. */
+function shrinkToFit(district: District, buildings: Building[]): void {
+  const [first, second] = buildings;
+  if (!first) return;
+  const alongX = second !== undefined && Math.abs(first.x - second.x) > Math.abs(first.z - second.z);
+  const ordered = [...buildings].sort((a, b) => (alongX ? a.x - b.x : a.z - b.z));
+  const total = (size: 'width' | 'depth') => ordered.reduce((sum, b) => sum + b[size] + STREET, 0);
+  const widest = (size: 'width' | 'depth') => Math.max(...ordered.map((b) => b[size])) + STREET;
+  const [width, depth] = alongX ? [total('width'), widest('depth')] : [widest('width'), total('depth')];
+  let [x, z] = [district.x - width / 2, district.z - depth / 2];
+  for (const b of ordered) {
+    b.lot = alongX ? { x, z, width: b.width + STREET, depth } : { x, z, width, depth: b.depth + STREET };
+    Object.assign(b, center(b.lot));
+    if (alongX) x += b.lot.width;
+    else z += b.lot.depth;
+  }
+  district.width = width + 2 * DISTRICT_PADDING;
+  district.depth = depth + 2 * DISTRICT_PADDING;
 }
 
 const center = (rect: Rect) => ({ x: rect.x + rect.width / 2, z: rect.z + rect.depth / 2 });

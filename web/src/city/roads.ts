@@ -82,8 +82,10 @@ export function buildRoads(layout: CityLayout): RoadNetwork {
     for (const ramp of ramps[index]!) {
       // From the street: across the curb, up the slope, over the platform's edge, to the inner street.
       const [dx, dz] = [Math.sign(ramp.innerX! - ramp.x), Math.sign(ramp.innerZ! - ramp.z)];
-      const low = addNode(network, ramp.x + dx * AVENUE_HALF, outside.y, ramp.z + dz * AVENUE_HALF);
-      const high = addNode(network, ramp.x + dx * AVENUE / 2, district.y, ramp.z + dz * AVENUE / 2);
+      const toEdge = Math.abs(ramp.innerX! - ramp.x) + Math.abs(ramp.innerZ! - ramp.z) - DISTRICT_PADDING;
+      const toRamp = toEdge - (AVENUE / 2 - AVENUE_HALF);
+      const low = addNode(network, ramp.x + dx * toRamp, outside.y, ramp.z + dz * toRamp);
+      const high = addNode(network, ramp.x + dx * toEdge, district.y, ramp.z + dz * toEdge);
       addRoad(network, ramp.foot!, low, STREET_HALF, 'street');
       addRoad(network, low, high, STREET_HALF, 'ramp');
       addRoad(network, high, ramp.top!, STREET_HALF, 'street');

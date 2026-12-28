@@ -121,11 +121,14 @@ varying vec3 vWorld;
 void main() {
   vWorld = placeCar(position);
   float shade = 0.55 + 0.45 * normal.y + 0.12 * abs(normal.x);
-  float far = smoothstep(60.0, 320.0, distance(iPlace.xyz, cameraPosition));
+  float away = distance(iPlace.xyz, cameraPosition);
+  float far = smoothstep(60.0, 320.0, away);
+  // Lamps shrink below a pixel with distance. Brighter ones still leave a glint and some bloom.
+  float lamps = 1.0 + 5.0 * smoothstep(40.0, 200.0, away);
   vColor = aPart < 0.5 ? iColor * mix(0.8, 1.5, far) * shade
     : aPart < 1.5 ? mix(vec3(0.02, 0.03, 0.05), iColor, 0.12)
-    : aPart < 2.5 ? vec3(1.9, 1.75, 1.4)
-    : aPart < 3.5 ? vec3(1.9, 0.07, 0.04)
+    : aPart < 2.5 ? vec3(1.9, 1.75, 1.4) * lamps
+    : aPart < 3.5 ? vec3(1.9, 0.07, 0.04) * lamps
     : vec3(0.008);
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
