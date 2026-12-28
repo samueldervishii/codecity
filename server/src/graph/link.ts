@@ -28,6 +28,9 @@ export function link(
         // Skipped source files are worth reporting. Images, JSON and the like are not.
         else if (sourcePaths.has(target.path)) reason = 'target was skipped';
       }
+      if (target.type === 'merged') {
+        for (const path of target.paths) edges.add(ref.kind, file.id, path, ref.line, 'INFERRED', target.detail);
+      }
       if (reason) unresolved.set(`${file.id}\0${ref.line}\0${label}`, { file: file.id, line: ref.line, specifier: label, reason });
     }
     file.externals = [...externals].sort(compare);

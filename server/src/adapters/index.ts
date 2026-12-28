@@ -6,4 +6,4 @@ import { typescriptAdapter } from './typescript/index.ts';
 export const adapters: LanguageAdapter[] = [typescriptAdapter, javascriptAdapter];
 
 /** Bump when an adapter or the linker changes its output. Part of the cache key. */
-export const ANALYZER_VERSION = 1;
+export const ANALYZER_VERSION = 2;

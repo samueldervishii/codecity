@@ -74,6 +74,8 @@ export interface ProjectIndex {
 
 export type Resolution =
   | { type: 'file'; path: string; status: EdgeStatus }
+  /** A guess: the files that a build step may put where the import points. Never CONFIRMED. */
+  | { type: 'merged'; paths: string[]; detail: string }
   | { type: 'external'; name: string }
   | { type: 'unresolved'; reason: UnresolvedImport['reason'] }
   /** Nothing worth reporting, such as a base class declared in the same file. */

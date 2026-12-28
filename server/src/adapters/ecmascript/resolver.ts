@@ -11,6 +11,9 @@ const TS_FOR_JS: Record<string, string[]> = {
   '.js': ['.ts', '.tsx', '.d.ts'], '.jsx': ['.tsx'], '.mjs': ['.mts', '.d.mts'], '.cjs': ['.cts', '.d.cts'],
 };
 
+/** Names found in so many folders that finding one next door means nothing. */
+const COMMON = /^(index|main|types?|utils?|helpers?|config|constants?|common)$/;
+
 export const isEcmaConfigFile = (file: string): boolean =>
   /(^|\/)(package|[tj]sconfig[^/]*)\.json$/.test(file) && !/(^|\/)node_modules\//.test(file);
 
@@ -24,6 +27,8 @@ export class EcmaResolver implements Resolver {
   /** Packages that live in this repo, by name. */
   readonly #workspace = new Map<string, { folder: string; json: PackageJson }>();
   readonly #cache = new Map<string, Resolution>();
+  /** Folders directly inside each folder that hold analyzed files at any depth. */
+  readonly #subfolders = new Map<string, Set<string>>();
 
   constructor(project: ProjectIndex) {
     this.#project = project;
@@ -32,6 +37,15 @@ export class EcmaResolver implements Resolver {
       if (path.basename(file) !== 'package.json') continue;
       const json = parseJsonc(text) as PackageJson | null;
       if (typeof json?.name === 'string') this.#workspace.set(json.name, { folder: path.dirname(file), json });
+    }
+    for (const file of project.facts.keys()) {
+      for (let folder = path.dirname(file); folder !== '.'; folder = path.dirname(folder)) {
+        const parent = path.dirname(folder);
+        const inside = this.#subfolders.get(parent);
+        if (inside?.has(folder)) break;
+        if (inside) inside.add(folder);
+        else this.#subfolders.set(parent, new Set([folder]));
+      }
     }
   }
 
@@ -43,6 +57,7 @@ export class EcmaResolver implements Resolver {
     }
     if (ref.specifier === null) return { type: 'unresolved', reason: 'computed at run time' };
     const result = this.#module(ref.specifier, from);
+    if (ref.kind === 'imports' && result.type === 'unresolved') return this.#merged(ref.specifier, from) ?? result;
     if (ref.kind !== 'references') return result;
     // new URL('./x', import.meta.url) often points to assets or folders; only source files matter.
     return result.type === 'file' ? { ...result, status: 'INFERRED' } : { type: 'ignored' };
@@ -57,6 +72,35 @@ export class EcmaResolver implements Resolver {
     if (target.type !== 'file') return null;
     if (binding.imported !== '*') return this.#follow(target.path, binding.imported, new Set());
     return rest[0] ? this.#follow(target.path, rest[0], new Set()) : null;
+  }
+
+  /**
+   * Some builds copy several folders into one, so that "./platform.js" means
+   * desktop/platform.js or web/platform.js. When an import is not found, looks for it in
+   * the folders next to this one. A file that lacks an imported name cannot be the one meant.
+   */
+  #merged(specifier: string, from: string): Resolution | null {
+    const folder = path.dirname(from);
+    const wanted = specifier.replace(/[?#].*$/, '');
+    if (!wanted.startsWith('./') || folder === '.' || COMMON.test(path.basename(wanted).replace(SCRIPT, ''))) return null;
+    const names = this.#project.facts.get(from)?.bindings.flatMap((b) => (b.specifier === specifier && b.imported !== '*' ? b.imported : [])) ?? [];
+    const paths: string[] = [];
+    for (const sibling of this.#subfolders.get(path.dirname(folder)) ?? []) {
+      const base = path.join(sibling, wanted);
+      if (sibling === folder || !base.startsWith(`${sibling}/`)) continue;
+      const file = this.#file(base, /\.[cm]?tsx?$/.test(from));
+      if (file && this.#mayExport(file, names)) paths.push(file);
+    }
+    if (paths.length === 0) return null;
+    return { type: 'merged', paths: paths.sort(), detail: paths.length === 1 ? 'probably merged at build' : `one of ${paths.length} variants` };
+  }
+
+  /** False only when the file's exports are known and one of the names is not among them. */
+  #mayExport(file: string, names: string[]): boolean {
+    const facts = this.#project.facts.get(file);
+    if (!facts) return false; // not a building with known code
+    const exported = new Set(facts.exports.map((e) => e.name));
+    return exported.size === 0 || exported.has('*') || names.every((name) => exported.has(name));
   }
 
   #declares(file: string, name: string): boolean {
