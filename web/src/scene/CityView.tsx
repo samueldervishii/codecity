@@ -16,6 +16,7 @@ import { Cars } from './Cars.tsx';
 import { CityError } from './CityError.tsx';
 import { ContextKeeper } from './ContextKeeper.tsx';
 import { ErrorBoundary } from './ErrorBoundary.tsx';
+import { FloorNames } from './FloorNames.tsx';
 import { piecesOf } from './floorPieces.ts';
 import { Hover } from './Hover.tsx';
 import { Labels } from './Labels.tsx';
@@ -51,6 +52,7 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   const hoveredFloor = useMemo(() => ({ value: -1 }), []);
   const point = useCallback((building: Building | null, floor: number) => setPointed({ building, floor }), []);
   const labels = useRef<HTMLDivElement>(null);
+  const floorNames = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   const toggleFly = useCallback(() => setMode((now) => (now === 'orbit' ? 'fly' : 'orbit')), []);
   const language = graph.languages.find((l) => l.id === building?.language);
@@ -96,6 +98,7 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
           {xray && (
             <ErrorBoundary key={selected} what="The x-ray" fallback={() => null} onError={() => setOpaque(selected)}>
               <XRay {...xray} atmosphere={atmosphere} hoveredFloor={hoveredFloor} marked={marked} />
+              <FloorNames building={xray.building} floors={xray.floors} pieces={xray.pieces} buildings={layout.buildings} container={floorNames} />
             </ErrorBoundary>
           )}
           {focus && <Routes focus={focus} atmosphere={atmosphere} />}
@@ -115,6 +118,7 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
       </ErrorBoundary>
       {lost && <p className="notice" role="status">The browser took the graphics away. Bringing the city back.</p>}
       <div className="labels" ref={labels} aria-hidden="true" />
+      <div className="labels" aria-hidden="true"><div className="floor-names" ref={floorNames} data-covers-city /></div>
       <div className="tooltip" ref={tooltip} hidden={!building}>
         {floor ? (
           <>

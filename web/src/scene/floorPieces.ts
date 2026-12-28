@@ -24,7 +24,8 @@ export function pickFloor(building: Building, pieces: readonly Piece[], origin: 
   return pieces[pick(boxes, origin, direction)]?.floor ?? -1;
 }
 
-const INSET = 0.8; // of the glass around it
+/** Size of the floors, compared to the glass around them. */
+export const INSET = 0.8;
 
 /** One solid block per piece, with small gaps between floors. Coordinates are relative to the building's base. */
 export function floorGeometry(building: Building, floors: readonly Floor[], pieces: readonly Piece[]): BufferGeometry {

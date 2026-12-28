@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { floorsOf, MAX_FLOORS } from '../src/city/floors.ts';
+import { fitName } from '../src/city/floorNames.ts';
 import type { Building } from '../src/city/layout.ts';
 import { pickFloor, piecesOf } from '../src/scene/floorPieces.ts';
 
@@ -50,4 +51,13 @@ test('the pointer finds the floor it is on, in every tier', () => {
     expect(pickFloor(building, pieces, { x: 5, y, z: 50 }, { x: 0, y: 0, z: -1 })).toBe(i);
   });
   expect(pickFloor(building, pieces, { x: 50, y: 5, z: 50 }, { x: 0, y: 0, z: -1 })).toBe(-1);
+});
+
+test('a floor shows as much of its name as fits', () => {
+  const measure = (text: string) => text.length * 7;
+  expect(fitName('Shop.sellEverything', 200, 20, measure)).toBe('Shop.sellEverything');
+  expect(fitName('Shop.sellEverything', 100, 20, measure)).toBe('sellEverything');
+  expect(fitName('Shop.sellEverything', 60, 20, measure)).toBe('sellEve…');
+  expect(fitName('Shop.sellEverything', 30, 20, measure)).toBeNull();
+  expect(fitName('Shop.sellEverything', 200, 10, measure)).toBeNull();
 });

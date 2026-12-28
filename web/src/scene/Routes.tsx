@@ -7,6 +7,9 @@ import { useFrame } from './frame.ts';
 import { routeFragment, routeVertex } from './streetShaders.ts';
 import { INCOMING, OUTGOING } from './theme.ts';
 
+/** Brightness of a route behind a building. */
+const HIDDEN = 0.05;
+
 /** The ways to and from the selected building. */
 export function Routes({ focus, atmosphere }: { focus: Focus; atmosphere: Atmosphere }) {
   const period = useMemo(() => ({ value: 1 }), []);
@@ -50,8 +53,8 @@ export function Routes({ focus, atmosphere }: { focus: Focus; atmosphere: Atmosp
     });
     const open = new Mesh(geometry, material(1));
     open.renderOrder = 0.7; // on top of the asphalt
-    // Stretches behind buildings shine through faintly. Taking the brighter color keeps shared roads from adding up.
-    const hidden = new Mesh(geometry, material(0.3));
+    // Stretches behind buildings are barely there, or they would seem to run over the roofs. Taking the brighter color keeps shared roads from adding up.
+    const hidden = new Mesh(geometry, material(HIDDEN));
     Object.assign(hidden.material, {
       transparent: true, depthFunc: GreaterDepth, blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor,
     });
