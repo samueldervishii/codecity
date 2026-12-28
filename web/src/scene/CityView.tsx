@@ -3,7 +3,8 @@ import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { Component, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import type { Building } from '../city/layout.ts';
-import { type Focus, focusOn } from '../city/traffic.ts';
+import { focusOn } from '../city/traffic.ts';
+import { FileDetails } from '../panel/FileDetails.tsx';
 import type { CityPlan } from '../state/cityPlan.ts';
 import { prefersLessMotion } from '../state/motion.ts';
 import { useAtmosphere } from './atmosphere.ts';
@@ -16,7 +17,6 @@ import { People } from './People.tsx';
 import { Routes } from './Routes.tsx';
 import { Streets } from './Streets.tsx';
 import { Surroundings } from './Surroundings.tsx';
-import { INCOMING, OUTGOING } from './theme.ts';
 
 interface Props { graph: CityGraph; plan: CityPlan; /** Shows cars and people. */ alive: boolean; panelOpen: boolean }
 
@@ -26,7 +26,11 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   const atmosphere = useAtmosphere(layout);
   const [mode, setMode] = useState<CameraMode>('orbit');
   const [building, setBuilding] = useState<Building | null>(null);
-  const [selected, setSelected] = useState(-1);
+  /** Buildings opened one after another. The last one is selected; the others are for the back button. */
+  const [trail, setTrail] = useState<readonly number[]>([]);
+  const selected = trail.at(-1) ?? -1;
+  const select = useCallback((index: number) => setTrail((now) => (index === -1 ? [] : now.at(-1) === index ? now : [...now, index])), []);
+  const openFile = useCallback((id: string) => select(plan.buildings.get(id) ?? -1), [select, plan]);
   const hovered = useMemo(() => ({ value: -1 }), []);
   const labels = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
@@ -41,14 +45,14 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
     <div className="city">
       <SceneBoundary>
         <Canvas flat dpr={[1, 2]} camera={{ fov: 42 }} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}>
-          <CameraRig layout={layout} mode={mode} onToggleFly={toggleFly} panelOpen={panelOpen} />
+          <CameraRig layout={layout} mode={mode} onToggleFly={toggleFly} panelOpen={panelOpen} selected={selected} />
           <Surroundings layout={layout} atmosphere={atmosphere} dimmed={focus !== null} moving={alive || !prefersLessMotion()} />
           <Streets layout={layout} network={network} loads={plan.loads} atmosphere={atmosphere} />
           <Buildings layout={layout} languages={graph.languages} atmosphere={atmosphere} hovered={hovered} selected={selected} focus={focus} />
           {focus && <Routes focus={focus} atmosphere={atmosphere} />}
           {alive && <Cars trips={trips} layout={layout} languages={graph.languages} atmosphere={atmosphere} />}
           {alive && <People people={plan.people} layout={layout} atmosphere={atmosphere} />}
-          <Hover layout={layout} hovered={hovered} tooltip={tooltip} onHover={setBuilding} onSelect={setSelected} />
+          <Hover layout={layout} hovered={hovered} tooltip={tooltip} onHover={setBuilding} onSelect={select} />
           <Labels layout={layout} container={labels} />
           <EffectComposer multisampling={4}>
             <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.62} luminanceSmoothing={0.25} radius={0.6} />
@@ -67,33 +71,25 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
         )}
       </div>
       <div className="bottom" data-covers-city>
-        {focus && <Selection name={layout.buildings[selected]!.name} focus={focus} />}
         <Controls mode={mode} selecting={focus !== null} />
       </div>
+      {selected !== -1 && (
+        <FileDetails
+          key={selected} graph={graph} id={layout.buildings[selected]!.id} onOpen={openFile} onClose={() => setTrail([])}
+          onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : null}
+        />
+      )}
     </div>
   );
 }
 
 const count = (value: number | null): string => value?.toLocaleString() ?? 'not measured';
 
-/** Names the selected building and explains the colors of its routes. */
-function Selection({ name, focus }: { name: string; focus: Focus }) {
-  const inferred = [...focus.incoming, ...focus.outgoing].some((t) => t.edge.status === 'INFERRED');
-  return (
-    <p className="selection" role="status">
-      <strong>{name}</strong>
-      <span><i style={{ background: INCOMING }} />{focus.incoming.length.toLocaleString()} incoming</span>
-      <span><i style={{ background: OUTGOING }} />{focus.outgoing.length.toLocaleString()} outgoing</span>
-      {inferred && <span><i className="dashed" />inferred</span>}
-    </p>
-  );
-}
-
 function Controls({ mode, selecting }: { mode: CameraMode; selecting: boolean }) {
   const keys: [string, string][] = mode === 'orbit'
     ? [['Drag', 'rotate'], ['Right-drag', 'move'], ['Scroll', 'zoom'], ['F', 'fly'], ['R', 'reset']]
     : [['WASD', 'fly'], ['Q E', 'down, up'], ['Shift', 'faster'], ['Drag', 'look'], ['F', 'orbit'], ['R', 'reset']];
-  keys.push(selecting ? ['Esc', 'deselect'] : ['Click', 'show routes']);
+  keys.push(selecting ? ['Esc', 'close'] : ['Click', 'open a file']);
   return (
     <dl className="controls">
       {keys.map(([key, action]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{action}</dd></div>)}
