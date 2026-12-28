@@ -1,10 +1,10 @@
-import type { CityGraph, Edge, EdgeStatus } from '@codeverse/shared';
+import type { CityGraph, Edge, EdgeKind, EdgeStatus } from '@codeverse/shared';
 import { type CityLayout, hash } from './layout.ts';
 import type { RoadNetwork } from './roads.ts';
 import { type LanePath, lanePath, reversed, type Route, shortestRoutes } from './routes.ts';
 
-/** Imports that get cars in a big repo. */
-export const MAX_IMPORTS = 600;
+/** Dependencies that get cars in a big repo. */
+export const MAX_WITH_CARS = 600;
 /** Searches times street corners. More than this takes seconds. */
 const MAX_SEARCH = 4e6;
 
@@ -19,20 +19,35 @@ export interface Journey {
 /** A journey with the exact line to drive. */
 export interface Trip extends Journey { path: LanePath }
 
-/** The import edges that get cars: all of them, or an even sample of a big repo. */
-export function sampleImports(edges: readonly Edge[], limit = MAX_IMPORTS): { shown: Edge[]; total: number } {
-  const imports = edges.filter((edge) => edge.kind === 'imports');
-  if (imports.length <= limit) return { shown: imports, total: imports.length };
+/** Kinds that mean one file needs the code of the other. The rest get a route when selected, but no cars. */
+export const isUse = (kind: EdgeKind): boolean => kind === 'imports' || kind === 'uses' || kind === 'extends' || kind === 'implements';
+
+/** One edge for each pair of files where the first uses the second, whether it imports it or not. */
+export function usesOf(edges: readonly Edge[]): Edge[] {
+  const pairs = new Map<string, Edge>();
+  for (const edge of edges) {
+    if (!isUse(edge.kind)) continue;
+    const key = `${edge.source}\0${edge.target}`;
+    const known = pairs.get(key);
+    if (!known || (edge.kind === 'imports' && known.kind !== 'imports')) pairs.set(key, edge);
+  }
+  return [...pairs.values()];
+}
+
+/** The dependencies that get cars: all of them, or an even sample of a big repo. */
+export function sampleUses(edges: readonly Edge[], limit = MAX_WITH_CARS): { shown: Edge[]; total: number } {
+  const uses = usesOf(edges);
+  if (uses.length <= limit) return { shown: uses, total: uses.length };
   // Hashing the ends picks edges from all over the repo, and always the same ones.
-  const shown = imports.map((edge) => ({ edge, order: hash(`${edge.source}\0${edge.target}`) }))
+  const shown = uses.map((edge) => ({ edge, order: hash(`${edge.source}\0${edge.target}`) }))
     .sort((a, b) => a.order - b.order || (a.edge.source < b.edge.source ? -1 : 1))
     .slice(0, limit).map(({ edge }) => edge);
-  return { shown, total: imports.length };
+  return { shown, total: uses.length };
 }
 
 export const indexBuildings = (layout: CityLayout): Map<string, number> => new Map(layout.buildings.map((b, i) => [b.id, i]));
 
-/** Finds the way for each edge, from the importing file's door to the imported file's door. */
+/** Finds the way for each edge, from the door of the file that needs something to the door of the file that has it. */
 export function planJourneys(edges: readonly Edge[], buildings: ReadonlyMap<string, number>, network: RoadNetwork): Journey[] {
   const bySource = new Map<number, { edge: Edge; target: number }[]>();
   for (const edge of edges) {
@@ -57,14 +72,14 @@ const toTrip = (network: RoadNetwork, edge: Edge, source: number, target: number
   route?.roads.length ? [withPath({ edge, source, target, route }, network)] : [];
 
 /**
- * Trips for the imports that get cars, and how many imports use each road. The counts cover
- * every import. Only in huge cities are they scaled up from the ones with cars.
+ * Trips for the dependencies that get cars, and how many dependencies use each road. The counts
+ * cover all of them. Only in huge cities are they scaled up from the ones with cars.
  */
-export function planImports(edges: readonly Edge[], buildings: ReadonlyMap<string, number>, network: RoadNetwork) {
-  const { shown, total } = sampleImports(edges);
-  const imports = edges.filter((edge) => edge.kind === 'imports');
-  const exact = new Set(imports.map((edge) => edge.source)).size * network.nodes.length <= MAX_SEARCH;
-  const journeys = planJourneys(exact ? imports : shown, buildings, network);
+export function planUses(edges: readonly Edge[], buildings: ReadonlyMap<string, number>, network: RoadNetwork) {
+  const { shown, total } = sampleUses(edges);
+  const uses = usesOf(edges);
+  const exact = new Set(uses.map((edge) => edge.source)).size * network.nodes.length <= MAX_SEARCH;
+  const journeys = planJourneys(exact ? uses : shown, buildings, network);
   const chosen = new Set(shown);
   const loads = roadLoads(journeys, network);
   if (!exact) loads.forEach((load, i) => { loads[i] = Math.round((load * total) / shown.length); });
@@ -82,7 +97,7 @@ export function focusOn(selected: number, graph: Pick<CityGraph, 'edges'>, build
       if (edge[ends === 'source' ? 'target' : 'source'] !== id || !buildings.has(edge[ends])) continue;
       const known = merged.get(edge[ends]);
       const status: EdgeStatus = known?.status === 'CONFIRMED' ? 'CONFIRMED' : edge.status;
-      merged.set(edge[ends], { ...(known ?? edge), status });
+      merged.set(edge[ends], { ...(known && isUse(known.kind) ? known : edge), status });
     }
     return [...merged.values()].map((edge) => ({ edge, other: buildings.get(edge[ends])! }));
   };

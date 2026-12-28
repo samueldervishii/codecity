@@ -92,7 +92,8 @@ export class EcmaResolver implements Resolver {
       if (file && this.#mayExport(file, names)) paths.push(file);
     }
     if (paths.length === 0) return null;
-    return { type: 'merged', paths: paths.sort(), detail: paths.length === 1 ? 'probably merged at build' : `one of ${paths.length} variants` };
+    const detail = paths.length === 1 ? 'probably merged at build' : `one of ${paths.length} variants`;
+    return { type: 'files', targets: paths.sort().map((path) => ({ path, status: 'INFERRED', detail })) };
   }
 
   /** False only when the file's exports are known and one of the names is not among them. */

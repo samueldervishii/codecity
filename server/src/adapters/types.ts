@@ -23,12 +23,33 @@ export interface FileFacts {
   /** Preconfigured HTTP clients created here, such as axios.create({ baseURL }). */
   httpClients: { name: string; baseUrl: string }[];
   syntaxErrors: number;
+  /** Package the file declares itself part of, in languages that have such a line. */
+  namespace?: string;
+  /** Declared types, for languages whose files are found by type name. */
+  types?: TypeFact[];
+}
+
+export interface TypeFact {
+  /** Nested types include the outer one: "Outer.Inner". */
+  name: string;
+  kind: ClassInfo['kind'];
+  abstract: boolean;
+  /** Can be used from other packages. */
+  public: boolean;
+  /** Names of the types it extends or implements, as written. */
+  supertypes: string[];
 }
 
 export type RawRef =
   /** specifier is null when it is computed at run time; text is what to show. */
   | { kind: 'imports' | 'references'; specifier: string | null; text: string; line: number }
-  | { kind: 'extends' | 'implements' | 'references'; symbol: string; line: number };
+  | {
+    kind: 'extends' | 'implements' | 'uses'; symbol: string; line: number;
+    /** A variable has the same name, so this may not be the type at all. */
+    shadowed?: true;
+    /** A framework passes in an object of this type. Leads to the classes that implement it. */
+    injected?: true;
+  };
 
 /** `import { imported as local } from specifier`. '*' is the whole module. */
 export interface Binding { local: string; imported: string; specifier: string }
@@ -74,8 +95,8 @@ export interface ProjectIndex {
 
 export type Resolution =
   | { type: 'file'; path: string; status: EdgeStatus }
-  /** A guess: the files that a build step may put where the import points. Never CONFIRMED. */
-  | { type: 'merged'; paths: string[]; detail: string }
+  /** Several files at once: a wildcard import, or the candidates of a guess. detail says why it is a guess. */
+  | { type: 'files'; targets: { path: string; status: EdgeStatus; detail?: string }[] }
   | { type: 'external'; name: string }
   | { type: 'unresolved'; reason: UnresolvedImport['reason'] }
   /** Nothing worth reporting, such as a base class declared in the same file. */
@@ -94,6 +115,8 @@ export interface LanguageAdapter {
   extensions: string[];
   /** Extra test-file naming conventions, matched against the file name. */
   testFile?: RegExp;
+  /** Start of a path below which folders are packages, so that one called "test" or "build" means nothing. */
+  sourceRoot?: RegExp;
   /** Files the resolver needs to read, such as tsconfig.json. */
   isConfigFile?(path: string): boolean;
   /** True for a generated file worth keeping because it calls an HTTP API. */

@@ -13,12 +13,12 @@ export interface FileLink {
   inferred: string[] | null;
 }
 
-export interface FileDetailsData { file: FileNode; imports: FileLink[]; usedBy: FileLink[] }
+export interface FileDetailsData { file: FileNode; uses: FileLink[]; usedBy: FileLink[] }
 
 /** Everything the panel shows about one file. */
 export function detailsOf(graph: Pick<CityGraph, 'nodes' | 'edges'>, id: string): FileDetailsData {
   const file = graph.nodes.find((n): n is FileNode => n.kind === 'file' && n.id === id)!;
-  return { file, imports: links(graph, id, 'source', 'target'), usedBy: links(graph, id, 'target', 'source') };
+  return { file, uses: links(graph, id, 'source', 'target'), usedBy: links(graph, id, 'target', 'source') };
 }
 
 function links(graph: Pick<CityGraph, 'edges'>, id: string, here: 'source' | 'target', there: 'source' | 'target'): FileLink[] {

@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { floorsOf } from '../city/floors.ts';
 import type { Building } from '../city/layout.ts';
 import { MAX_CARS, Traffic } from '../city/driving.ts';
-import { focusOn } from '../city/traffic.ts';
+import { focusOn, isUse } from '../city/traffic.ts';
 import { FileDetails } from '../panel/FileDetails.tsx';
 import type { CityPlan } from '../state/cityPlan.ts';
 import { prefersLessMotion } from '../state/motion.ts';
@@ -76,8 +76,8 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   const [opaque, setOpaque] = useState(-1);
   const xray = selected === opaque ? null : inside;
   const floor = xray?.floors[pointed.floor];
-  // Cars stand for imports only, so other kinds of dependencies get a route but no cars.
-  const trips = useMemo(() => (focus ? [...focus.incoming, ...focus.outgoing].filter((t) => t.edge.kind === 'imports') : plan.trips), [focus, plan]);
+  // Cars stand for code that is used. Other kinds of dependencies get a route but no cars.
+  const trips = useMemo(() => (focus ? [...focus.incoming, ...focus.outgoing].filter((t) => isUse(t.edge.kind)) : plan.trips), [focus, plan]);
   // The lights keep their rhythm when other cars take over.
   const clock = useMemo(() => ({ time: 0, streets }), [streets]);
   const traffic = useMemo(() => new Traffic(trips, streets, MAX_CARS, clock.time), [trips, streets, clock]);

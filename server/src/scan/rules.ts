@@ -22,9 +22,10 @@ export type PathVerdict =
   | { keep: false; reason: string; /** Report this folder once instead of each file. */ folder?: string };
 
 /** Decides from the path alone, so skipped files are never read. */
-export function judgePath(file: string, includeTests: boolean, testFile?: RegExp): PathVerdict {
-  const parts = file.split('/');
-  const name = parts.pop() as string;
+export function judgePath(file: string, includeTests: boolean, { testFile, sourceRoot }: { testFile?: RegExp; sourceRoot?: RegExp } = {}): PathVerdict {
+  const name = path.basename(file);
+  const root = sourceRoot?.exec(file);
+  const parts = (root ? file.slice(0, root.index + root[0].length) : file).split('/').slice(0, -1);
   let generated = GENERATED_FILE.test(name);
   for (let i = 0; i < parts.length; i++) {
     const folder = parts[i] as string;

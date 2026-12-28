@@ -1,4 +1,4 @@
-import type { CityGraph } from '@codeverse/shared';
+import type { CityGraph, EdgeKind } from '@codeverse/shared';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor } from '../city/floors.ts';
 import { INCOMING, OUTGOING } from '../scene/theme.ts';
@@ -17,7 +17,7 @@ interface Props {
 
 /** The panel on the right: what is inside the selected file, and what it is connected to. */
 export function FileDetails({ graph, id, onOpen, onClose, onBack, marked }: Props) {
-  const { file, imports, usedBy } = useMemo(() => detailsOf(graph, id), [graph, id]);
+  const { file, uses, usedBy } = useMemo(() => detailsOf(graph, id), [graph, id]);
   const functions = useMemo(() => {
     const rows: { name: string; line?: number; complexity: number; index: number }[] = file.functions
       .map((f, index) => ({ ...f, index })).sort((a, b) => b.complexity - a.complexity || a.line - b.line);
@@ -49,7 +49,7 @@ export function FileDetails({ graph, id, onOpen, onClose, onBack, marked }: Prop
         {file.warning && <p className="warning">{file.warning[0]!.toUpperCase() + file.warning.slice(1)}</p>}
       </header>
       <div className="scroll" ref={scroll}>
-        <Links title="Imports" color={OUTGOING} links={imports} lineUrl={(l) => link(l.line)} onOpen={onOpen} />
+        <Links title="Uses" color={OUTGOING} links={uses} lineUrl={(l) => link(l.line)} onOpen={onOpen} />
         <Links title="Used by" color={INCOMING} links={usedBy} lineUrl={(l) => githubUrl(graph.repo, l.id, l.line)} onOpen={onOpen} />
         <Section title="Functions" items={functions} count={file.functions.length} note="most complex first" showAll={functions.slice(SHORT).some((f) => isMarked(f.index))}>
           {(f) => (
@@ -77,6 +77,11 @@ export function FileDetails({ graph, id, onOpen, onClose, onBack, marked }: Prop
 
 const measured = (value: number | null): string => value?.toLocaleString() ?? 'not measured';
 
+/** What to add to a link. Plain imports go without saying. */
+const KINDS: Partial<Record<EdgeKind, string>> = {
+  uses: 'without an import', extends: 'extends', implements: 'implements', references: 'references', http: 'HTTP',
+};
+
 function Links({ title, color, links, lineUrl, onOpen }: {
   title: string; color: string; links: FileLink[]; lineUrl: (link: FileLink) => string | null; onOpen: (id: string) => void;
 }) {
@@ -85,7 +90,7 @@ function Links({ title, color, links, lineUrl, onOpen }: {
     <Section title={title} color={color} items={links}>
       {(l) => {
         const url = lineUrl(l);
-        const kinds = l.kinds.filter((kind) => kind !== 'imports');
+        const kinds = l.kinds.flatMap((kind) => KINDS[kind] ?? []);
         return (
           <li key={l.id}>
             <button onClick={() => onOpen(l.id)}>

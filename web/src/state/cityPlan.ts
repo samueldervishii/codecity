@@ -2,9 +2,9 @@ import type { CityGraph } from '@codeverse/shared';
 import { useMemo } from 'react';
 import { planStreets } from '../city/lanes.ts';
 import { layoutCity } from '../city/layout.ts';
-import { countImporters, populate } from '../city/people.ts';
+import { countUsers, populate } from '../city/people.ts';
 import { buildRoads } from '../city/roads.ts';
-import { indexBuildings, planImports } from '../city/traffic.ts';
+import { indexBuildings, planUses } from '../city/traffic.ts';
 
 export type CityPlan = ReturnType<typeof planCity>;
 
@@ -13,12 +13,12 @@ export function planCity(graph: CityGraph) {
   const layout = layoutCity(graph);
   const network = buildRoads(layout);
   const buildings = indexBuildings(layout);
-  const { trips, journeys, loads, total } = planImports(graph.edges, buildings, network);
+  const { trips, journeys, loads, total } = planUses(graph.edges, buildings, network);
   return {
     layout, network, buildings, trips, loads,
     streets: planStreets(network, journeys.map((journey) => journey.route)),
-    importsShown: trips.length, importsTotal: total,
-    ...populate(layout, countImporters(layout, graph.edges)),
+    usesShown: trips.length, usesTotal: total,
+    ...populate(layout, countUsers(layout, graph.edges)),
   };
 }
 

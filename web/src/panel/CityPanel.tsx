@@ -40,13 +40,13 @@ export function CityPanel({ city, plan, open, onToggle, alive, onAlive, children
           {files.length.toLocaleString()} files, {graph.edges.length.toLocaleString()} dependencies{inferred > 0 && ` (${inferred.toLocaleString()} inferred)`}
           {graphId && <><br />Commit {graph.repo.commit.slice(0, 7)}{cached && ', from cache'}. <a href={graphUrl(graphId)} target="_blank" rel="noreferrer">Graph JSON</a></>}
         </p>
-        {!graphId && <p>A demo to try the city at full size. Its files and imports are made up.</p>}
+        {!graphId && <p>A demo to try the city at full size. Its files and dependencies are made up.</p>}
         <label className="toggle"><input type="checkbox" checked={alive} onChange={(event) => onAlive(event.target.checked)} /> Traffic and people</label>
         {alive && (
           <p>
-            {plan.importsShown < plan.importsTotal
-              ? `Cars show a sample: ${plan.importsShown.toLocaleString()} of ${plan.importsTotal.toLocaleString()} imports. Click a building to see all of its own.`
-              : 'Each car drives from a file to one it imports.'}
+            {plan.usesShown < plan.usesTotal
+              ? `Cars show a sample: ${plan.usesShown.toLocaleString()} of ${plan.usesTotal.toLocaleString()} dependencies. Click a building to see all of its own.`
+              : 'Each car drives from a file to one it uses.'}
             {plan.perBuilding < MAX_CROWD && ` Crowds are limited to ${plan.perBuilding} per building.`}
           </p>
         )}

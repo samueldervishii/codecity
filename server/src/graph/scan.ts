@@ -21,7 +21,7 @@ export function selectFiles(entries: RepoEntry[], adapters: LanguageAdapter[], i
     }
     if (!adapter && !isOtherSource(entry.path)) continue; // docs, images, data
     sourcePaths.add(entry.path);
-    const verdict = judgePath(entry.path, includeTests, adapter?.testFile);
+    const verdict = judgePath(entry.path, includeTests, adapter ?? {});
     if (!verdict.keep) skipped.add(verdict.folder ?? entry.path, verdict.reason);
     else if (entry.type === 'symlink') skipped.add(entry.path, 'symbolic link');
     else candidates.push({ entry, adapter, generated: verdict.generated });

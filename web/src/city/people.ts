@@ -1,5 +1,6 @@
 import type { Edge } from '@codeverse/shared';
 import { type CityLayout, hash } from './layout.ts';
+import { usesOf } from './traffic.ts';
 
 export const MAX_CROWD = 12;
 export const MAX_PEOPLE = 8000;
@@ -19,25 +20,25 @@ export interface Pedestrian {
   look: number;
 }
 
-/** Number of files that import each building, in building order. */
-export function countImporters(layout: CityLayout, edges: readonly Edge[]): Uint32Array {
+/** Number of files that use each building, in building order. */
+export function countUsers(layout: CityLayout, edges: readonly Edge[]): Uint32Array {
   const index = new Map(layout.buildings.map((b, i) => [b.id, i]));
   const counts = new Uint32Array(layout.buildings.length);
-  for (const edge of edges) {
+  for (const edge of usesOf(edges)) {
     const target = index.get(edge.target);
-    if (edge.kind === 'imports' && target !== undefined) counts[target]!++; // one edge per pair of files
+    if (target !== undefined) counts[target]!++;
   }
   return counts;
 }
 
-/** One person per importing file, up to `perBuilding`, which shrinks if the whole city would get too crowded. */
-export function populate(layout: CityLayout, importers: Uint32Array, limit = MAX_PEOPLE): { people: Pedestrian[]; perBuilding: number } {
+/** One person per file that uses a building, up to `perBuilding`, which shrinks if the whole city would get too crowded. */
+export function populate(layout: CityLayout, users: Uint32Array, limit = MAX_PEOPLE): { people: Pedestrian[]; perBuilding: number } {
   let perBuilding = MAX_CROWD;
-  const total = () => importers.reduce((sum, count) => sum + Math.min(count, perBuilding), 0);
+  const total = () => users.reduce((sum, count) => sum + Math.min(count, perBuilding), 0);
   while (perBuilding > 1 && total() > limit) perBuilding--;
   const people: Pedestrian[] = [];
   layout.buildings.forEach((b, building) => {
-    for (let i = 0; i < Math.min(importers[building]!, perBuilding) && people.length < limit; i++) {
+    for (let i = 0; i < Math.min(users[building]!, perBuilding) && people.length < limit; i++) {
       const seed = hash(`${b.id}#${i}`);
       const part = (shift: number) => ((seed >>> shift) & 0xff) / 255;
       const away = 0.2 + 0.36 * part(0);

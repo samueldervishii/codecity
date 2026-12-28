@@ -6,13 +6,13 @@ import { carsTouch } from '../src/city/movements.ts';
 import { buildRoads } from '../src/city/roads.ts';
 import { ALL_RED, lightAt, signalOf, YELLOW } from '../src/city/signals.ts';
 import { syntheticGraph } from '../src/city/synthetic.ts';
-import { indexBuildings, planImports } from '../src/city/traffic.ts';
+import { indexBuildings, planUses } from '../src/city/traffic.ts';
 import { Walkers } from '../src/city/walkers.ts';
 
 const graph = syntheticGraph(500);
 const city = layoutCity(graph);
 const roads = buildRoads(city);
-const { trips, journeys } = planImports(graph.edges, indexBuildings(city), roads);
+const { trips, journeys } = planUses(graph.edges, indexBuildings(city), roads);
 const streets = planStreets(roads, journeys.map((j) => j.route));
 
 /** Everything on the street now, as x, z, direction and size. */

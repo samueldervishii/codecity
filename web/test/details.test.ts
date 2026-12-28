@@ -17,7 +17,7 @@ test('details list both directions, one row per file, and explain guesses', () =
       edge('src/a.ts', 'web/p.js', guess), edge('root.ts', 'src/a.ts'), edge('root.ts', 'lib/b.ts'),
     ],
   }, 'src/a.ts');
-  expect(data.imports).toEqual([
+  expect(data.uses).toEqual([
     { id: 'lib/b.ts', name: 'b.ts', folder: 'lib', kinds: ['imports', 'extends'], line: 1, inferred: null },
     { id: 'web/p.js', name: 'p.js', folder: 'web', kinds: ['imports'], line: 6, inferred: ['one of 2 variants'] },
   ]);

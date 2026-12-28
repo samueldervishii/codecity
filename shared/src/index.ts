@@ -2,7 +2,11 @@
 export const SCHEMA_VERSION = 1;
 
 export type EdgeStatus = 'CONFIRMED' | 'INFERRED';
-export type EdgeKind = 'imports' | 'extends' | 'implements' | 'references' | 'http';
+/**
+ * uses: names something from the other file without importing it, as Java allows inside a package.
+ * references: only points at the file, such as the URL of a worker script.
+ */
+export type EdgeKind = 'imports' | 'extends' | 'implements' | 'uses' | 'references' | 'http';
 
 /** Building silhouettes the city can draw. An adapter picks one of them. */
 export type ShapeId = 'setback' | 'slab' | 'cylinder' | 'octagon' | 'block';
