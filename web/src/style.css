@@ -80,6 +80,8 @@ details ul { max-height: 180px; margin: 6px 0; padding-left: 16px; overflow: aut
 .details li button:hover, .details li a:hover { text-decoration: underline; }
 .details li small { display: block; font-size: 12px; color: #a3aecd; }
 .details li .value { flex: none; color: #a3aecd; font-variant-numeric: tabular-nums; }
+.details li.marked { margin: 0 -8px; padding: 3px 8px; background: #2c3763; border-radius: 5px; }
+.details li.marked > * { color: #fff; }
 .details .inferred { color: #ffc766; }
 .details .inferred::before { content: ""; display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px); }
 .details .more { padding: 4px 0; color: #ffc766; }

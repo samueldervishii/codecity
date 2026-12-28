@@ -1,7 +1,7 @@
 import type { ShapeId } from '@codeverse/shared';
 import { BufferAttribute, InstancedBufferGeometry } from 'three';
 
-type Point = [x: number, z: number];
+export type Point = [x: number, z: number];
 
 /**
  * Building silhouettes, as stacks of upright prisms in a unit box: x and z from
@@ -12,23 +12,31 @@ type Point = [x: number, z: number];
  */
 export function buildingShape(shape: ShapeId): InstancedBufferGeometry {
   const mesh = new Prisms();
+  for (const { outline, bottom, top } of tiersOf(shape)) mesh.add(outline, bottom, top, isRound(shape));
+  return mesh.build();
+}
+
+export interface Tier {
+  outline: Point[];
+  /** Side of the square around the outline. */
+  size: number;
+  bottom: number;
+  top: number;
+}
+
+export function tiersOf(shape: ShapeId): Tier[] {
   switch (shape) {
     case 'setback': // three tiers, like an Art Deco tower
-      mesh.add(box(1), 0, 0.58).add(box(0.78), 0.58, 0.86).add(box(0.52), 0.86, 1);
-      break;
+      return [{ outline: box(1), size: 1, bottom: 0, top: 0.58 }, { outline: box(0.78), size: 0.78, bottom: 0.58, top: 0.86 }, { outline: box(0.52), size: 0.52, bottom: 0.86, top: 1 }];
     case 'slab': // flat slab with a small rooftop block
-      mesh.add(box(1), 0, 0.93).add(box(0.42), 0.93, 1);
-      break;
+      return [{ outline: box(1), size: 1, bottom: 0, top: 0.93 }, { outline: box(0.42), size: 0.42, bottom: 0.93, top: 1 }];
     case 'cylinder':
-      mesh.add(ring(28), 0, 1, true);
-      break;
+      return [{ outline: ring(28), size: 1, bottom: 0, top: 1 }];
     case 'octagon':
-      mesh.add(octagon(1), 0, 0.88).add(octagon(0.7), 0.88, 1);
-      break;
+      return [{ outline: octagon(1), size: 1, bottom: 0, top: 0.88 }, { outline: octagon(0.7), size: 0.7, bottom: 0.88, top: 1 }];
     case 'block':
-      mesh.add(box(1), 0, 1);
+      return [{ outline: box(1), size: 1, bottom: 0, top: 1 }];
   }
-  return mesh.build();
 }
 
 export const isRound = (shape: ShapeId): boolean => shape === 'cylinder';
@@ -51,7 +59,7 @@ class Prisms {
   readonly #top: number[] = [];
 
   /** Adds walls and a roof. Outline points go counterclockwise seen from above. */
-  add(outline: Point[], bottom: number, top: number, round = false): this {
+  add(outline: Point[], bottom: number, top: number, round: boolean): void {
     const count = outline.length;
     for (let i = 0; i < count; i++) {
       const a = outline[i] as Point;
@@ -70,7 +78,6 @@ class Prisms {
       const roof = (p: Point, u: number) => this.#vertex([p[0], top, p[1]], [0, 1, 0], u, [0, 0], top);
       roof([0, 0], 0); roof(a, 1); roof(b, 1);
     }
-    return this;
   }
 
   #vertex(position: number[], normal: number[], u: number, wall: Point, top: number): void {

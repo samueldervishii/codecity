@@ -51,6 +51,18 @@ export function syntheticGraph(size = 3000): CityGraph {
       });
     }
   }
+  const more = random(size + 1);
+  for (const file of files) {
+    // Splits the complexity over the functions, some of it outside them.
+    let left = file.metrics.complexity ?? 0;
+    for (let i = 0; i < (file.metrics.functions ?? 0); i++) {
+      const complexity = Math.max(1, Math.round((left / 2) * more() ** 2));
+      if (complexity > left) break;
+      left -= complexity;
+      file.functions.push({ name: `function${i + 1}`, line: 1 + Math.floor(((i + 0.5) / file.metrics.functions!) * file.metrics.loc!), complexity });
+    }
+    if (file.metrics.functions !== null) file.metrics.functions = file.functions.length;
+  }
   // Mostly imports from nearby files, plus a few files that everybody uses.
   const edges = new Map<string, Edge>();
   files.forEach((file, i) => {

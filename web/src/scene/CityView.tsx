@@ -1,7 +1,8 @@
-import type { CityGraph } from '@codeverse/shared';
+import { type CityGraph, type FileNode, OTHER_LANGUAGE } from '@codeverse/shared';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { Component, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { floorsOf } from '../city/floors.ts';
 import type { Building } from '../city/layout.ts';
 import { focusOn } from '../city/traffic.ts';
 import { FileDetails } from '../panel/FileDetails.tsx';
@@ -11,12 +12,14 @@ import { useAtmosphere } from './atmosphere.ts';
 import { Buildings } from './Buildings.tsx';
 import { type CameraMode, CameraRig } from './CameraRig.tsx';
 import { Cars } from './Cars.tsx';
+import { piecesOf } from './floorPieces.ts';
 import { Hover } from './Hover.tsx';
 import { Labels } from './Labels.tsx';
 import { People } from './People.tsx';
 import { Routes } from './Routes.tsx';
 import { Streets } from './Streets.tsx';
 import { Surroundings } from './Surroundings.tsx';
+import { XRay } from './XRay.tsx';
 
 interface Props { graph: CityGraph; plan: CityPlan; /** Shows cars and people. */ alive: boolean; panelOpen: boolean }
 
@@ -25,19 +28,38 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   const { layout, network } = plan;
   const atmosphere = useAtmosphere(layout);
   const [mode, setMode] = useState<CameraMode>('orbit');
-  const [building, setBuilding] = useState<Building | null>(null);
+  const [pointed, setPointed] = useState<{ building: Building | null; floor: number }>({ building: null, floor: -1 });
+  const { building } = pointed;
   /** Buildings opened one after another. The last one is selected; the others are for the back button. */
   const [trail, setTrail] = useState<readonly number[]>([]);
   const selected = trail.at(-1) ?? -1;
-  const select = useCallback((index: number) => setTrail((now) => (index === -1 ? [] : now.at(-1) === index ? now : [...now, index])), []);
+  /** Floor marked by a click, together with the building it belongs to. */
+  const [mark, setMark] = useState({ building: -1, floor: -1 });
+  const marked = mark.building === selected ? mark.floor : -1;
+  const select = useCallback((index: number, floor = -1) => {
+    setTrail((now) => (index === -1 ? [] : now.at(-1) === index ? now : [...now, index]));
+    if (floor !== -1) setMark((now) => (now.building === index && now.floor === floor ? { building: -1, floor: -1 } : { building: index, floor }));
+  }, []);
   const openFile = useCallback((id: string) => select(plan.buildings.get(id) ?? -1), [select, plan]);
   const hovered = useMemo(() => ({ value: -1 }), []);
+  const hoveredFloor = useMemo(() => ({ value: -1 }), []);
+  const point = useCallback((building: Building | null, floor: number) => setPointed({ building, floor }), []);
   const labels = useRef<HTMLDivElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
   const toggleFly = useCallback(() => setMode((now) => (now === 'orbit' ? 'fly' : 'orbit')), []);
   const language = graph.languages.find((l) => l.id === building?.language);
 
   const focus = useMemo(() => (selected === -1 ? null : focusOn(selected, graph, plan.buildings, layout, network)), [selected, graph, plan, layout, network]);
+  /** What the glass walls of the selected building show. */
+  const inside = useMemo(() => {
+    const opened = layout.buildings[selected];
+    const file = opened && graph.nodes.find((n): n is FileNode => n.kind === 'file' && n.id === opened.id);
+    if (!file) return null;
+    const { shape, color } = graph.languages.find((l) => l.id === file.language) ?? OTHER_LANGUAGE;
+    const floors = floorsOf(file);
+    return { building: opened, shape, color, floors, pieces: piecesOf(floors, shape) };
+  }, [graph, layout, selected]);
+  const floor = inside?.floors[pointed.floor];
   // Cars stand for imports only, so other kinds of dependencies get a route but no cars.
   const trips = useMemo(() => (focus ? [...focus.incoming, ...focus.outgoing].filter((t) => t.edge.kind === 'imports') : plan.trips), [focus, plan]);
 
@@ -49,10 +71,14 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
           <Surroundings layout={layout} atmosphere={atmosphere} dimmed={focus !== null} moving={alive || !prefersLessMotion()} />
           <Streets layout={layout} network={network} loads={plan.loads} atmosphere={atmosphere} />
           <Buildings layout={layout} languages={graph.languages} atmosphere={atmosphere} hovered={hovered} selected={selected} focus={focus} />
+          {inside && <XRay {...inside} atmosphere={atmosphere} hoveredFloor={hoveredFloor} marked={marked} />}
           {focus && <Routes focus={focus} atmosphere={atmosphere} />}
           {alive && <Cars trips={trips} layout={layout} languages={graph.languages} atmosphere={atmosphere} />}
           {alive && <People people={plan.people} layout={layout} atmosphere={atmosphere} />}
-          <Hover layout={layout} hovered={hovered} tooltip={tooltip} onHover={setBuilding} onSelect={select} />
+          <Hover
+            layout={layout} hovered={hovered} selected={selected} pieces={inside?.pieces ?? NONE} hoveredFloor={hoveredFloor}
+            tooltip={tooltip} onHover={point} onSelect={select}
+          />
           <Labels layout={layout} container={labels} />
           <EffectComposer multisampling={4}>
             <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.62} luminanceSmoothing={0.25} radius={0.6} />
@@ -61,7 +87,12 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
       </SceneBoundary>
       <div className="labels" ref={labels} aria-hidden="true" />
       <div className="tooltip" ref={tooltip} hidden={!building}>
-        {building && (
+        {floor ? (
+          <>
+            <strong>{floor.name}</strong>
+            <span>Complexity {count(floor.complexity)}</span>
+          </>
+        ) : building && (
           <>
             <strong>{building.name}</strong>
             <span><i style={{ background: language?.color }} />{language?.label ?? building.language}</span>
@@ -75,7 +106,7 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
       </div>
       {selected !== -1 && (
         <FileDetails
-          key={selected} graph={graph} id={layout.buildings[selected]!.id} onOpen={openFile} onClose={() => setTrail([])}
+          key={selected} marked={inside?.floors[marked] ?? null} graph={graph} id={layout.buildings[selected]!.id} onOpen={openFile} onClose={() => setTrail([])}
           onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : null}
         />
       )}
@@ -83,12 +114,14 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   );
 }
 
+const NONE: never[] = [];
 const count = (value: number | null): string => value?.toLocaleString() ?? 'not measured';
 
 function Controls({ mode, selecting }: { mode: CameraMode; selecting: boolean }) {
   const keys: [string, string][] = mode === 'orbit'
     ? [['Drag', 'rotate'], ['Right-drag', 'move'], ['Scroll', 'zoom'], ['F', 'fly'], ['R', 'reset']]
     : [['WASD', 'fly'], ['Q E', 'down, up'], ['Shift', 'faster'], ['Drag', 'look'], ['F', 'orbit'], ['R', 'reset']];
+  if (selecting) keys.push(['Click', 'pick a floor']);
   keys.push(selecting ? ['Esc', 'close'] : ['Click', 'open a file']);
   return (
     <dl className="controls">

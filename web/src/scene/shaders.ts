@@ -49,7 +49,8 @@ void main() {
   vTop = aTop * iSize.y;
   vInfo = iInfo;
   vFace = uRound > 0.5 ? 0.0 : dot(normal.xz, vec2(3.0, 7.0)) + 11.0 + aTop * 17.0;
-  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  // The selected building is drawn by XRay.tsx instead.
+  gl_Position = iFocus > 3.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
 export const buildingFragment = /* glsl */ `
@@ -109,7 +110,7 @@ void main() {
   vec3 color;
   // While one building is in focus, its neighbors wear the color of the route that joins them.
   vec3 trimColor = lit > 0.5 ? vColor * 1.05 : GRAY * 1.9;
-  if (vFocus > 1.5) trimColor = vFocus > 3.5 ? vec3(1.3) : vFocus > 2.5 ? uOutgoing : uIncoming;
+  if (vFocus > 1.5) trimColor = vFocus > 2.5 ? uOutgoing : uIncoming;
 
   if (vRoof > 0.5) {
     // Roofs carry the language color, because from far above they are all one sees.
@@ -140,7 +141,7 @@ void main() {
   }
 
   color *= vFocus < 0.5 ? uDim : 1.0;
-  color = mix(color, color * 1.6 + vColor * 0.14 + 0.07, max(hover, step(3.5, vFocus)));
+  color = mix(color, color * 1.6 + vColor * 0.14 + 0.07, hover);
   gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), 1.0);
 }`;
 
@@ -259,4 +260,98 @@ varying vec3 vWorld;
 void main() {
   vec3 color = mix(vec3(3.4, 0.55, 0.12) * vPulse, vec3(0.12, 0.13, 0.17), vMast);
   gl_FragColor = vec4(applyFog(color * uDim, distance(vWorld, cameraPosition)), 1.0);
+}`;
+
+export const glassVertex = /* glsl */ `
+attribute float aU;
+attribute vec2 aWall;
+attribute float aTop;
+uniform vec3 uPosition;
+uniform vec3 uSize;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vFromTop;
+varying float vAcross;
+varying float vHalf;
+varying float vRoof;
+void main() {
+  vec3 world = position * uSize + uPosition;
+  vWorld = world;
+  vNormal = normalize(normal / uSize);
+  vRoof = step(0.5, normal.y);
+  vFromTop = (aTop - position.y) * uSize.y;
+  // On walls measured from the middle, with the corners at vHalf. Round walls have none.
+  vHalf = length(aWall * uSize.xz) * 0.5;
+  vAcross = (aU - 0.5) * 2.0 * vHalf;
+  if (vRoof > 0.5) vAcross = (1.0 - aU) * min(uSize.x, uSize.z) * 0.5;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+export const glassFragment = /* glsl */ `
+${FOG}
+uniform vec3 uColor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vFromTop;
+varying float vAcross;
+varying float vHalf;
+varying float vRoof;
+void main() {
+  vec3 view = normalize(cameraPosition - vWorld);
+  float grazing = 1.0 - abs(dot(normalize(vNormal), view));
+  float toEdge = vRoof > 0.5 ? vAcross : vHalf > 0.0 ? min(vFromTop, vHalf - abs(vAcross)) : vFromTop;
+  float line = max(max(fwidth(vAcross), fwidth(vFromTop)), 0.0001);
+  float edge = 1.0 - smoothstep(0.06, 0.06 + line * 1.5, toEdge);
+  vec3 tint = mix(uColor, vec3(0.55, 0.75, 1.0), 0.65);
+  vec3 color = mix(tint * (0.1 + 0.6 * pow(grazing, 2.0)), vec3(0.6, 0.78, 1.0), edge);
+  float alpha = mix(0.07 + 0.28 * pow(grazing, 2.0), 0.75, edge);
+  gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), alpha);
+}`;
+
+export const floorVertex = /* glsl */ `
+attribute float aFloor;
+attribute float aKind; // 0 ground, 1 function, 2 group
+attribute float aOrder; // 0 at the bottom, 1 at the top
+attribute vec2 aEdges; // distances to the edges of the face
+uniform vec3 uPosition;
+uniform float uReveal;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying vec2 vEdges;
+flat varying float vFloor;
+flat varying float vKind;
+void main() {
+  vEdges = aEdges;
+  // Floors settle into place one after another, from the ground up.
+  float t = clamp(uReveal * 2.0 - aOrder, 0.0, 1.0);
+  t = t * t * (3.0 - 2.0 * t);
+  vec3 world = vec3(position.x * t, position.y, position.z * t) + uPosition;
+  vWorld = world;
+  vNormal = normal;
+  vFloor = aFloor;
+  vKind = aKind;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+export const floorFragment = /* glsl */ `
+${FOG}
+uniform vec3 uColor;
+uniform float uHoverFloor;
+uniform float uMarkedFloor;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying vec2 vEdges;
+flat varying float vFloor;
+flat varying float vKind;
+void main() {
+  float facing = 0.6 + 0.4 * dot(normalize(vNormal), normalize(vec3(0.45, 0.6, 0.66)));
+  // Rooms with the light on, brightest along the edges. Groups are dimmer, the ground floor is neutral.
+  vec3 light = vKind < 0.5 ? vec3(0.3, 0.36, 0.5) : vKind > 1.5 ? mix(uColor, vec3(0.3), 0.35) * 0.5 : uColor;
+  if (abs(vFloor - uMarkedFloor) < 0.5) light = vec3(1.5, 1.4, 1.2);
+  float edge = min(vEdges.x, vEdges.y);
+  float line = max(fwidth(edge), 0.0001);
+  float rim = 1.0 - smoothstep(0.05, 0.05 + line * 1.5, edge);
+  vec3 color = light * facing * (0.15 + 0.13 * exp(-edge * 1.6)) + light * rim * 0.75;
+  if (abs(vFloor - uHoverFloor) < 0.5) color += light * 0.3 + 0.05;
+  gl_FragColor = vec4(applyFog(color, distance(vWorld, cameraPosition)), 1.0);
 }`;
