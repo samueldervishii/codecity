@@ -68,14 +68,16 @@ export function FloorNames({ building, floors, pieces, buildings, container }: P
     const turn = signs.frame++;
     signs.signs.forEach((sign, i) => {
       const { tier, from, to } = sign.piece;
-      const [halfX, halfZ] = [(building.width * tier.size * INSET) / 2, (building.depth * tier.size * INSET) / 2];
-      // Where the line from the middle of the floor to the camera leaves it.
-      const out = Math.min(halfX / Math.max(Math.abs(dx), 1e-3), halfZ / Math.max(Math.abs(dz), 1e-3));
+      // How far the floor reaches toward the camera, and to the sides as seen from there.
+      let [out, wide] = [0, 0];
+      for (const [ox, oz] of tier.outline) {
+        const [ax, az] = [ox * building.width * INSET, oz * building.depth * INSET];
+        out = Math.max(out, ax * dx + az * dz);
+        wide = Math.max(wide, Math.abs(az * dx - ax * dz));
+      }
       const [px, pz, py] = [x + dx * out, z + dz * out, building.y + ((from + to) / 2) * building.height];
       const half = ((to - from) * building.height) / 2;
       const [low, high, at] = [project(px, py - half, pz), project(px, py + half, pz), project(px, py, pz)];
-      // Half of what the floor covers from left to right, seen from here.
-      const wide = (halfX * Math.abs(dz) + halfZ * Math.abs(dx)) * 0.95;
       const [left, right] = [project(px - dz * wide, py, pz + dx * wide), project(px + dz * wide, py, pz - dx * wide)];
       if (turn % 8 === i % 8) {
         const o = camera.position;
