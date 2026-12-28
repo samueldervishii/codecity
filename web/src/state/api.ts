@@ -15,6 +15,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const graphUrl = (graphId: string): string => `/api/graphs/${encodeURIComponent(graphId)}`;
 
+export const loadGraph = (graphId: string, signal: AbortSignal): Promise<CityGraph> => request<CityGraph>(graphUrl(graphId), { signal });
+
 /** Runs an analysis to the end, reporting progress, and returns the graph. */
 export async function analyze(
   input: AnalyzeRequest, onProgress: (job: JobState) => void, signal: AbortSignal,
@@ -28,5 +30,5 @@ export async function analyze(
     job = await request<JobState>(`/api/analyses/${job.jobId}`, { signal });
   }
   if (job.graphId === null) throw new Error(job.error ?? 'The analysis failed.');
-  return { graphId: job.graphId, cached: job.cached, graph: await request<CityGraph>(graphUrl(job.graphId), { signal }) };
+  return { graphId: job.graphId, cached: job.cached, graph: await loadGraph(job.graphId, signal) };
 }
