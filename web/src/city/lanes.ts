@@ -3,7 +3,6 @@ import { headingAt, type LanePath, lanePath, pointAt, type Route } from './route
 
 export const CAR_LENGTH = 1.14;
 export const CAR_WIDTH = 0.52;
-export const HALF_CAR = CAR_LENGTH / 2;
 /** Closest that the centers of two cars in one lane may get. Leaves enough space in tight turns. */
 export const SPACING = 1.8;
 /** From the edge of the road being crossed to the line where cars wait. */

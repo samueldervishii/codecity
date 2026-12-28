@@ -1,1 +1,9 @@
-{ "name": "@codeverse/shared", "private": true, "version": "0.1.0", "type": "module", "exports": "./src/index.ts" }
+{
+  "name": "@codeverse/shared",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Graph types shared by the server and the web app",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts"
+}

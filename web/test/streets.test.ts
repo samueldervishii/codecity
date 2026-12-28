@@ -5,11 +5,13 @@ import { planStreets } from '../src/city/lanes.ts';
 import { hash, layoutCity } from '../src/city/layout.ts';
 import { countUsers, MAX_CROWD, PAVEMENT, populate } from '../src/city/people.ts';
 import { buildRoads, SIDEWALK, STREET_HALF } from '../src/city/roads.ts';
-import { shortestRoutes } from '../src/city/routes.ts';
+import { lanePath, shortestRoutes } from '../src/city/routes.ts';
 import { syntheticGraph } from '../src/city/synthetic.ts';
-import { focusOn, indexBuildings, MAX_WITH_CARS, planUses, planTrips, roadLoads, sampleUses } from '../src/city/traffic.ts';
+import { focusOn, indexBuildings, MAX_WITH_CARS, planJourneys, planUses, roadLoads, sampleUses } from '../src/city/traffic.ts';
 import { roadProblems } from './roadProblems.ts';
 
+const planTrips = (...args: Parameters<typeof planJourneys>) =>
+  planJourneys(...args).map((journey) => ({ ...journey, path: lanePath(args[2], journey.route) }));
 const big = syntheticGraph();
 const bigCity = layoutCity(big);
 const bigRoads = buildRoads(bigCity);

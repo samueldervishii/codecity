@@ -2,6 +2,8 @@
   "name": "@codeverse/web",
   "private": true,
   "version": "0.1.0",
+  "description": "Draws the graph as a city",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

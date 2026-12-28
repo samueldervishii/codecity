@@ -2,6 +2,12 @@
   "name": "codeverse",
   "private": true,
   "version": "0.1.0",
+  "description": "Turns a public GitHub repository into a 3D night city",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/samueldervishii/codecity.git"
+  },
   "type": "module",
   "workspaces": [
     "shared",
@@ -14,8 +20,7 @@
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
     "test": "vitest run",
-    "typecheck": "tsc -p server && tsc -p web",
-    "smoke": "node server/scripts/smoke-grammars.mjs"
+    "typecheck": "tsc -p server && tsc -p web"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

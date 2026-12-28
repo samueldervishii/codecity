@@ -63,9 +63,6 @@ export function planJourneys(edges: readonly Edge[], buildings: ReadonlyMap<stri
   });
 }
 
-export const planTrips = (edges: readonly Edge[], buildings: ReadonlyMap<string, number>, network: RoadNetwork): Trip[] =>
-  planJourneys(edges, buildings, network).map((journey) => withPath(journey, network));
-
 const withPath = (journey: Journey, network: RoadNetwork): Trip => ({ ...journey, path: lanePath(network, journey.route) });
 
 const toTrip = (network: RoadNetwork, edge: Edge, source: number, target: number, route: Route | null): Trip[] =>

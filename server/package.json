@@ -2,6 +2,8 @@
   "name": "@codeverse/server",
   "private": true,
   "version": "0.1.0",
+  "description": "Clones a repository and turns it into a graph of files",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@codeverse/shared": "*",
