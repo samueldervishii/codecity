@@ -3,23 +3,22 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { AdditiveBlending, BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
 import type { CityLayout } from '../city/layout.ts';
-import { Traffic, type Trip } from '../city/traffic.ts';
+import type { Traffic } from '../city/driving.ts';
 import type { Atmosphere } from './atmosphere.ts';
 import { boxes } from './parts.ts';
 import { beamFragment, beamVertex, carFragment, carVertex } from './streetShaders.ts';
 
-interface Props { trips: readonly Trip[]; layout: CityLayout; languages: CityGraph['languages']; atmosphere: Atmosphere }
+interface Props { traffic: Traffic; /** Keeps the time when the traffic is replaced. */ clock: { time: number }; layout: CityLayout; languages: CityGraph['languages']; atmosphere: Atmosphere }
 
 /** Cars, each on the way from an importing file to the file it imports. */
-export function Cars({ trips, layout, languages, atmosphere }: Props) {
-  const { traffic, meshes, place, direction } = useMemo(() => {
-    const traffic = new Traffic(trips);
+export function Cars({ traffic, clock, layout, languages, atmosphere }: Props) {
+  const { meshes, place, direction } = useMemo(() => {
     const colors = new Map(languages.map((l) => [l.id, new Color(l.color)]));
     const place = new InstancedBufferAttribute(new Float32Array(traffic.count * 4), 4).setUsage(DynamicDrawUsage);
     const direction = new InstancedBufferAttribute(new Float32Array(traffic.count * 3), 3).setUsage(DynamicDrawUsage);
     const color = new InstancedBufferAttribute(new Float32Array(traffic.count * 3), 3);
     for (let i = 0; i < traffic.count; i++) {
-      colors.get(layout.buildings[trips[traffic.trip[i]!]!.source]!.language)?.toArray(color.array, i * 3);
+      colors.get(layout.buildings[traffic.trips[traffic.trip[i]!]!.source]!.language)?.toArray(color.array, i * 3);
     }
 
     const car = boxes('aPart', [
@@ -48,14 +47,15 @@ export function Cars({ trips, layout, languages, atmosphere }: Props) {
     }));
     const meshes = [body, light];
     for (const mesh of meshes) mesh.frustumCulled = false;
-    return { traffic, meshes, place, direction };
-  }, [trips, layout, languages, atmosphere]);
+    return { meshes, place, direction };
+  }, [traffic, layout, languages, atmosphere]);
   useEffect(() => () => meshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); }), [meshes]);
 
   const spot = useMemo(() => new Float32Array(7), []);
-  useFrame((_, frameTime) => {
+  useFrame(({ camera }, frameTime) => {
     const delta = Math.min(frameTime, 0.05);
-    traffic.step(delta);
+    traffic.step(delta, camera.position);
+    clock.time = traffic.time;
     const [at, facing] = [place.array, direction.array];
     const turn = Math.min(1, delta * 12);
     for (let i = 0; i < traffic.count; i++) {

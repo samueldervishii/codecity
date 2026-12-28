@@ -145,10 +145,11 @@ export function lanePath(network: RoadNetwork, route: Route): LanePath {
   const points: Point[] = [];
   const legEnds: number[] = [];
   let length = 0;
-  const add = (p: Point) => {
+  /** Leaves out points close to the last one: tiny stretches can point anywhere, and cars would twitch there. */
+  const add = (p: Point, least = 0.2) => {
     const last = points.at(-1);
     const step = last ? Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) : 0;
-    if (last && step < 1e-4) return;
+    if (last && step < least) return;
     length += step;
     points.push(p);
   };
@@ -169,7 +170,7 @@ export function lanePath(network: RoadNetwork, route: Route): LanePath {
         const shift = Math.min(1.2, forward / 2);
         add(mix(s.start, s.end, 1 - shift / forward));
         next.start = mix(next.start, next.end, Math.min(0.5, 1.2 / Math.max(ahead, 0.01)));
-      } else add(s.end);
+      } else add(s.end, next ? undefined : 1e-4);
       legEnds.push(length);
       return;
     }
@@ -193,3 +194,31 @@ export function lanePath(network: RoadNetwork, route: Route): LanePath {
 }
 
 const mix = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** Index of the stretch of a path that holds a distance. */
+export function stretchAt(path: Pick<LanePath, 'at'>, distance: number): number {
+  let [low, high] = [0, path.at.length - 1];
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (path.at[middle]! <= distance) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
+export function pointAt(path: LanePath, distance: number): Point {
+  const i = stretchAt(path, distance);
+  const { points, at } = path;
+  const span = at[i + 1]! - at[i]! || 1;
+  const t = (distance - at[i]!) / span; // beyond the ends, straight on
+  const value = (k: number) => points[i * 3 + k]! + (points[i * 3 + 3 + k]! - points[i * 3 + k]!) * t;
+  return [value(0), value(1), value(2)];
+}
+
+/** Direction of a path at a distance, seen from above. */
+export function headingAt({ points, at }: LanePath, distance: number): { dx: number; dz: number } {
+  const i = stretchAt({ at }, distance) * 3;
+  const [dx, dz] = [points[i + 3]! - points[i]!, points[i + 5]! - points[i + 2]!];
+  const flat = Math.hypot(dx, dz) || 1;
+  return { dx: dx / flat, dz: dz / flat };
+}

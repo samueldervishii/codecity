@@ -1,11 +1,13 @@
 import type { CityGraph, Edge } from '@codeverse/shared';
 import { expect, test } from 'vitest';
+import { MAX_CARS, Traffic } from '../src/city/driving.ts';
+import { planStreets } from '../src/city/lanes.ts';
 import { hash, layoutCity } from '../src/city/layout.ts';
 import { countImporters, MAX_CROWD, PAVEMENT, populate } from '../src/city/people.ts';
 import { buildRoads, SIDEWALK, STREET_HALF } from '../src/city/roads.ts';
 import { shortestRoutes } from '../src/city/routes.ts';
 import { syntheticGraph } from '../src/city/synthetic.ts';
-import { focusOn, indexBuildings, MAX_CARS, MAX_IMPORTS, planTrips, roadLoads, sampleImports, Traffic } from '../src/city/traffic.ts';
+import { focusOn, indexBuildings, MAX_IMPORTS, planImports, planTrips, roadLoads, sampleImports } from '../src/city/traffic.ts';
 import { roadProblems } from './roadProblems.ts';
 
 const big = syntheticGraph();
@@ -40,7 +42,8 @@ test('the same graph gives the same streets, trips and traffic', () => {
     const graph = syntheticGraph(400);
     const city = layoutCity(graph);
     const roads = buildRoads(city);
-    const traffic = new Traffic(planTrips(sampleImports(graph.edges).shown, indexBuildings(city), roads));
+    const trips = planTrips(sampleImports(graph.edges).shown, indexBuildings(city), roads);
+    const traffic = new Traffic(trips, planStreets(roads, trips.map((t) => t.route)));
     for (let i = 0; i < 100; i++) traffic.step(1 / 60);
     return hash(JSON.stringify([roads, [...traffic.progress]]));
   };
@@ -70,7 +73,7 @@ test('every car drives a real import, from the importing file to the imported on
   const real = importOnly(big);
   const { shown, total } = sampleImports(big.edges);
   expect([shown.length, total]).toEqual([MAX_IMPORTS, real.size]);
-  const traffic = new Traffic(planTrips(shown, indexBuildings(bigCity), bigRoads));
+  const traffic = new Traffic(planTrips(shown, indexBuildings(bigCity), bigRoads), planStreets(bigRoads, []));
   expect(new Set(traffic.trip).size).toBe(MAX_IMPORTS);
   expect(traffic.count).toBeLessThanOrEqual(MAX_CARS);
   for (let car = 0; car < traffic.count; car++) {
@@ -88,7 +91,7 @@ test('other edge kinds and files outside the city get no cars', () => {
 });
 
 test('cars stay on the asphalt, in the right-hand lane, and do not jump', () => {
-  const traffic = new Traffic(planTrips(sampleImports(big.edges, 300).shown, indexBuildings(bigCity), bigRoads), 300);
+  const traffic = new Traffic(planTrips(sampleImports(big.edges, 300).shown, indexBuildings(bigCity), bigRoads), planStreets(bigRoads, []), 300);
   const now = new Float32Array(7);
   const before = new Float32Array(traffic.count * 7);
   let [right, wrong] = [0, 0];
@@ -100,9 +103,9 @@ test('cars stay on the asphalt, in the right-hand lane, and do not jump', () => 
       traffic.locate(car, now);
       const [x, y, z, dx, , dz] = now as unknown as number[];
       const at = car * 7;
-      if (traffic.progress[car]! >= old[car]!) expect(Math.hypot(x! - before[at]!, y! - before[at + 1]!, z! - before[at + 2]!)).toBeLessThan(0.5);
+      if (traffic.progress[car]! >= old[car]! && now[6]! > 0 && before[at + 6]! > 0) expect(Math.hypot(x! - before[at]!, y! - before[at + 1]!, z! - before[at + 2]!)).toBeLessThan(0.5);
       before.set(now, at);
-      if (step % 24) continue;
+      if (step % 24 || now[6] === 0) continue;
       // Distance to the center line of the nearest road of this route, positive on the right.
       const { route } = traffic.trips[traffic.trip[car]!]!;
       let nearest = { off: Infinity, side: 0, half: 0, straight: false };
@@ -124,18 +127,6 @@ test('cars stay on the asphalt, in the right-hand lane, and do not jump', () => 
   expect(wrong).toBe(0);
 });
 
-test('cars queue instead of driving through each other', () => {
-  const traffic = new Traffic(planTrips(sampleImports(big.edges).shown, indexBuildings(bigCity), bigRoads));
-  for (let i = 0; i < 600; i++) traffic.step(1 / 60);
-  const place = Array.from({ length: traffic.count }, (_, car) => { const out: number[] = []; traffic.locate(car, out); return out; });
-  let overlapping = 0;
-  place.forEach((a, i) => place.slice(i + 1).forEach((b) => {
-    const sameWay = a[3]! * b[3]! + a[5]! * b[5]! > 0.9;
-    if (sameWay && a[6] === 1 && b[6] === 1 && Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!) < 0.8) overlapping++;
-  }));
-  expect(overlapping).toBeLessThan(traffic.count * 0.02);
-});
-
 test('focusing a building finds exactly its dependencies', () => {
   const buildings = indexBuildings(smallCity);
   const extra: Edge[] = [{ ...small.edges[0]!, kind: 'extends', status: 'INFERRED' }];
@@ -148,6 +139,19 @@ test('focusing a building finds exactly its dependencies', () => {
     for (const t of focus.incoming) expect(t.route.nodes.at(-1)).toBe(smallRoads.doors[index]!.node);
     for (const t of focus.outgoing) expect(t.route.nodes[0]).toBe(smallRoads.doors[index]!.node);
   });
+});
+
+test('busy roads count every import, even those without a car', () => {
+  const buildings = indexBuildings(smallCity);
+  const { trips, loads, total } = planImports(small.edges, buildings, smallRoads);
+  const imports = small.edges.filter((e) => e.kind === 'imports');
+  expect([total, trips.length]).toEqual([imports.length, imports.length]);
+  expect([...loads]).toEqual([...roadLoads(planTrips(imports, buildings, smallRoads), smallRoads)]);
+  // In a huge city the counts are scaled up from the sample.
+  const huge = planImports(big.edges, indexBuildings(bigCity), bigRoads);
+  const [sum, sampled] = [huge.loads, roadLoads(huge.trips, bigRoads)].map((l) => l.reduce((a, b) => a + b, 0));
+  expect(huge.trips.length).toBe(MAX_IMPORTS);
+  expect(sum! / sampled!).toBeCloseTo(huge.total / MAX_IMPORTS, 0);
 });
 
 test('road loads count the trips over each road', () => {

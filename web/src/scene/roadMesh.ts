@@ -1,20 +1,22 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { CityLayout } from '../city/layout.ts';
+import type { StreetPlan } from '../city/lanes.ts';
 import { PAVEMENT } from '../city/people.ts';
 import { type RoadNetwork, SIDEWALK, STREET_HALF } from '../city/roads.ts';
+import { ZEBRA_AT, ZEBRA_WIDTH } from '../city/walkers.ts';
 
 const LAMP_SPACING = 12;
 
 type Point = [number, number, number];
-const Surface = { pavement: 0, road: 1, junction: 2, ramp: 3, wall: 4 } as const;
+const Surface = { pavement: 0, road: 1, junction: 2, ramp: 3, wall: 4, zebra: 5, line: 6 } as const;
 const PLAIN = 99; // half width of pavement that belongs to no road
 
 /**
  * One flat mesh for all streets. It is drawn without writing depth, in the order
- * built here: pavement, asphalt, junctions, ramps. Later pieces simply cover
+ * built here: pavement, asphalt, junctions, paint, ramps. Later pieces simply cover
  * earlier ones, so nothing flickers where they overlap.
  */
-export function roadMesh(layout: CityLayout, network: RoadNetwork, loads: Uint32Array): BufferGeometry {
+export function roadMesh(layout: CityLayout, { network, crossings }: StreetPlan, loads: Uint32Array): BufferGeometry {
   const position: number[] = [];
   const road: number[] = [];
   const info: number[] = [];
@@ -68,6 +70,22 @@ export function roadMesh(layout: CityLayout, network: RoadNetwork, loads: Uint32
     const load = Math.log1p(Math.max(...around)) / busiest;
     flat(node.x - node.alongZ, node.x + node.alongZ, node.z - node.alongX, node.z + node.alongX, node.y, true, node.z, Surface.junction, PLAIN, load * 0.45);
   });
+  for (const crossing of crossings) {
+    if (!crossing.lit) continue;
+    const { x, y, z } = nodes[crossing.nodes[0]!]!;
+    for (const { dx, dz, half, meets } of crossing.arms) {
+      /** Rectangle on this arm. Positive `across` is right of the center line, seen from the crossing. */
+      const paint = (near: number, far: number, left: number, right: number, surface: number) => {
+        const [x0, x1] = [x + dx * near - dz * left, x + dx * far - dz * right];
+        const [z0, z1] = [z + dz * near + dx * left, z + dz * far + dx * right];
+        const alongX = Math.abs(dx) > 0.5;
+        flat(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), y, alongX, alongX ? z : x, surface, PLAIN);
+      };
+      const middle = meets + ZEBRA_AT;
+      paint(middle - ZEBRA_WIDTH / 2, middle + ZEBRA_WIDTH / 2, -half + 0.06, half - 0.06, Surface.zebra);
+      paint(meets + 0.7, meets + 0.76, -half + 0.12, -0.06, Surface.line);
+    }
+  }
   for (const p of pieces) {
     if (p.r.kind !== 'ramp') continue;
     const { a, b, alongX } = p;

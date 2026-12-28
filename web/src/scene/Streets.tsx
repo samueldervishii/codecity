@@ -1,19 +1,20 @@
 import { useEffect, useMemo } from 'react';
 import { AdditiveBlending, type BufferGeometry, DoubleSide, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import type { CityLayout } from '../city/layout.ts';
-import type { RoadNetwork } from '../city/roads.ts';
+import type { StreetPlan } from '../city/lanes.ts';
 import type { Atmosphere } from './atmosphere.ts';
 import { setInstances } from './instances.ts';
 import { boxes } from './parts.ts';
 import { lamps, roadMesh } from './roadMesh.ts';
 import * as shaders from './streetShaders.ts';
 
-interface Props { layout: CityLayout; network: RoadNetwork; loads: Uint32Array; atmosphere: Atmosphere }
+interface Props { layout: CityLayout; streets: StreetPlan; loads: Uint32Array; atmosphere: Atmosphere }
 
 /** Asphalt, pavements, street lamps and doors. */
-export function Streets({ layout, network, loads, atmosphere }: Props) {
+export function Streets({ layout, streets, loads, atmosphere }: Props) {
   const meshes = useMemo(() => {
-    const roads = new Mesh<BufferGeometry, ShaderMaterial>(roadMesh(layout, network, loads), new ShaderMaterial({
+    const { network } = streets;
+    const roads = new Mesh<BufferGeometry, ShaderMaterial>(roadMesh(layout, streets, loads), new ShaderMaterial({
       vertexShader: shaders.roadVertex, fragmentShader: shaders.roadFragment, uniforms: { ...atmosphere },
       side: DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     }));
@@ -49,7 +50,7 @@ export function Streets({ layout, network, loads, atmosphere }: Props) {
     const all = [roads, light, new Mesh(lamp, prop(240)), new Mesh(door, prop(240))];
     for (const mesh of all) mesh.frustumCulled = false;
     return all;
-  }, [layout, network, loads, atmosphere]);
+  }, [layout, streets, loads, atmosphere]);
   useEffect(() => () => meshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); }), [meshes]);
   return meshes.map((mesh) => <primitive key={mesh.uuid} object={mesh} />);
 }

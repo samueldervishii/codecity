@@ -4,6 +4,7 @@ import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { Component, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { floorsOf } from '../city/floors.ts';
 import type { Building } from '../city/layout.ts';
+import { MAX_CARS, Traffic } from '../city/driving.ts';
 import { focusOn } from '../city/traffic.ts';
 import { FileDetails } from '../panel/FileDetails.tsx';
 import type { CityPlan } from '../state/cityPlan.ts';
@@ -19,13 +20,15 @@ import { People } from './People.tsx';
 import { Routes } from './Routes.tsx';
 import { Streets } from './Streets.tsx';
 import { Surroundings } from './Surroundings.tsx';
+import { TrafficLights } from './TrafficLights.tsx';
+import { CrossingPeople } from './Walkers.tsx';
 import { XRay } from './XRay.tsx';
 
 interface Props { graph: CityGraph; plan: CityPlan; /** Shows cars and people. */ alive: boolean; panelOpen: boolean }
 
 /** The city, full screen, with everything that belongs to moving around in it. */
 export function CityView({ graph, plan, alive, panelOpen }: Props) {
-  const { layout, network } = plan;
+  const { layout, network, streets } = plan;
   const atmosphere = useAtmosphere(layout);
   const [mode, setMode] = useState<CameraMode>('orbit');
   const [pointed, setPointed] = useState<{ building: Building | null; floor: number }>({ building: null, floor: -1 });
@@ -62,6 +65,9 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
   const floor = inside?.floors[pointed.floor];
   // Cars stand for imports only, so other kinds of dependencies get a route but no cars.
   const trips = useMemo(() => (focus ? [...focus.incoming, ...focus.outgoing].filter((t) => t.edge.kind === 'imports') : plan.trips), [focus, plan]);
+  // The lights keep their rhythm when other cars take over.
+  const clock = useMemo(() => ({ time: 0, streets }), [streets]);
+  const traffic = useMemo(() => new Traffic(trips, streets, MAX_CARS, clock.time), [trips, streets, clock]);
 
   return (
     <div className="city">
@@ -69,11 +75,13 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
         <Canvas flat dpr={[1, 2]} camera={{ fov: 42 }} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}>
           <CameraRig layout={layout} mode={mode} onToggleFly={toggleFly} panelOpen={panelOpen} selected={selected} />
           <Surroundings layout={layout} atmosphere={atmosphere} dimmed={focus !== null} moving={alive || !prefersLessMotion()} />
-          <Streets layout={layout} network={network} loads={plan.loads} atmosphere={atmosphere} />
+          <Streets layout={layout} streets={streets} loads={plan.loads} atmosphere={atmosphere} />
           <Buildings layout={layout} languages={graph.languages} atmosphere={atmosphere} hovered={hovered} selected={selected} focus={focus} />
           {inside && <XRay {...inside} atmosphere={atmosphere} hoveredFloor={hoveredFloor} marked={marked} />}
           {focus && <Routes focus={focus} atmosphere={atmosphere} />}
-          {alive && <Cars trips={trips} layout={layout} languages={graph.languages} atmosphere={atmosphere} />}
+          {alive && <Cars traffic={traffic} clock={clock} layout={layout} languages={graph.languages} atmosphere={atmosphere} />}
+          {alive && <TrafficLights streets={streets} clock={clock} atmosphere={atmosphere} />}
+          {alive && <CrossingPeople traffic={traffic} atmosphere={atmosphere} />}
           {alive && <People people={plan.people} layout={layout} atmosphere={atmosphere} />}
           <Hover
             layout={layout} hovered={hovered} selected={selected} pieces={inside?.pieces ?? NONE} hoveredFloor={hoveredFloor}

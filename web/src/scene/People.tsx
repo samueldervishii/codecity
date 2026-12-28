@@ -8,17 +8,20 @@ import { setInstances } from './instances.ts';
 import { boxes } from './parts.ts';
 import { personFragment, personVertex } from './streetShaders.ts';
 
+/** Legs, body and head of someone about half a unit tall. */
+export const personShape = () => boxes('aPart', [
+  { size: [0.06, 0.25, 0.07], at: [-0.045, 0, 0], value: [0] },
+  { size: [0.06, 0.25, 0.07], at: [0.045, 0, 0], value: [1] },
+  { size: [0.2, 0.25, 0.12], at: [0, 0.23, 0], value: [2], taper: 0.8 },
+  { size: [0.1, 0.11, 0.1], at: [0, 0.5, 0], value: [3] },
+]);
+
 interface Props { people: readonly Pedestrian[]; layout: CityLayout; atmosphere: Atmosphere }
 
 /** Pedestrians. They move in the vertex shader and disappear with distance. */
 export function People({ people, layout, atmosphere }: Props) {
   const mesh = useMemo(() => {
-    const geometry = boxes('aPart', [
-      { size: [0.06, 0.25, 0.07], at: [-0.045, 0, 0], value: [0] },
-      { size: [0.06, 0.25, 0.07], at: [0.045, 0, 0], value: [1] },
-      { size: [0.2, 0.25, 0.12], at: [0, 0.23, 0], value: [2], taper: 0.8 },
-      { size: [0.1, 0.11, 0.1], at: [0, 0.5, 0], value: [3] },
-    ]);
+    const geometry = personShape();
     setInstances(geometry, people, {
       iCenter: ({ building }) => { const b = layout.buildings[building]!; return [b.x, b.y, b.z]; },
       iHalf: (p) => [p.halfX, p.halfZ],

@@ -45,7 +45,11 @@ void main() {
       color += vec3(0.24, 0.25, 0.27) * paint(across, 0.03) * dash;
       color += vec3(0.085, 0.09, 0.105) * paint(abs(across - vInfo.y + 0.09), 0.022);
     }
-  } else color = vec3(0.012, 0.016, 0.036); // side of a ramp
+  } else if (surface < 4.5) color = vec3(0.012, 0.016, 0.036); // side of a ramp
+  else { // zebra crossing, or the line where cars stop
+    float stripe = surface > 5.5 ? 1.0 : paint(abs(fract(vRoad.x / 0.34) - 0.5) * 0.34, 0.08);
+    color = mix(vec3(0.0085, 0.0095, 0.0145), vec3(0.2, 0.21, 0.23), stripe);
+  }
 
   gl_FragColor = vec4(dither(applyFog(color * uDim, dist)), 1.0);
 }`;
@@ -99,6 +103,29 @@ varying vec3 vWorld;
 void main() {
   gl_FragColor = vec4(applyFog(vColor * uDim, distance(vWorld, cameraPosition)), 1.0);
 }`;
+
+export const signalVertex = /* glsl */ `
+attribute float aLamp; // 0 green, 1 yellow, 2 red; negative for the pole
+attribute vec3 iPosition;
+attribute vec2 iFacing;
+attribute float iLight;
+varying vec3 vColor;
+varying vec3 vWorld;
+void main() {
+  vec3 turned = vec3(-position.x * iFacing.y - position.z * iFacing.x, position.y, position.x * iFacing.x - position.z * iFacing.y);
+  vWorld = turned + iPosition;
+  float away = distance(iPosition, cameraPosition);
+  vec3 lamp = aLamp < 0.5 ? vec3(0.1, 1.9, 0.75) : aLamp < 1.5 ? vec3(2.0, 1.25, 0.12) : vec3(2.2, 0.1, 0.07);
+  // Bright up close, a faint dot from afar.
+  vColor = aLamp < -0.5 ? vec3(0.03, 0.035, 0.05) : lamp * (abs(aLamp - iLight) < 0.5 ? mix(1.25, 0.3, smoothstep(25.0, 150.0, away)) : 0.035);
+  gl_Position = away > 220.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}`;
+
+export const signalFragment = /* glsl */ `
+${FOG}
+varying vec3 vColor;
+varying vec3 vWorld;
+void main() { gl_FragColor = vec4(applyFog(vColor * mix(uDim, 1.0, 0.35), distance(vWorld, cameraPosition)), 1.0); }`;
 
 const CAR = /* glsl */ `
 attribute vec4 iPlace; // position, and how present the car is
@@ -159,15 +186,39 @@ void main() {
   gl_FragColor = vec4(vec3(1.0, 0.92, 0.74) * light * 0.3 * vStrength, 1.0);
 }`;
 
-export const personVertex = /* glsl */ `
+const PERSON = /* glsl */ `
 attribute float aPart; // 0 and 1 legs, 2 body, 3 head
-attribute vec3 iCenter;
-attribute vec2 iHalf;
-attribute vec3 iWalk; // start, speed, look
 uniform float uTime;
 varying vec3 vColor;
 varying vec3 vWorld;
 
+/** Draws a person. pace is 0 for someone standing; look, 0 to 1, picks size and clothes. */
+void drawPerson(vec3 foot, vec2 heading, float pace, float look) {
+  float dist = distance(foot, cameraPosition);
+  if (dist > 85.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // only visible up close
+  float size = (0.88 + 0.24 * look) * (1.0 - smoothstep(60.0, 85.0, dist));
+
+  float stride = pace > 0.0 ? sin(uTime * pace * 13.0 + look * 40.0) : 0.0;
+  vec3 p = position;
+  if (aPart < 1.5) p.z += (aPart < 0.5 ? 1.0 : -1.0) * stride * 0.09 * (1.0 - smoothstep(0.0, 0.24, p.y));
+  p.y += abs(stride) * 0.012;
+  p *= size;
+  vWorld = foot + vec3(-p.x * heading.y - p.z * heading.x, p.y, p.x * heading.x - p.z * heading.y);
+
+  float hue = fract(look * 7.31);
+  vec3 coat = hue < 0.2 ? vec3(0.62, 0.16, 0.14) : hue < 0.4 ? vec3(0.16, 0.3, 0.58) : hue < 0.6 ? vec3(0.62, 0.52, 0.34)
+    : hue < 0.8 ? vec3(0.2, 0.42, 0.34) : vec3(0.5, 0.5, 0.55);
+  vec3 skin = mix(vec3(0.3, 0.17, 0.1), vec3(0.75, 0.53, 0.4), fract(look * 3.77));
+  vec3 base = aPart < 1.5 ? vec3(0.07, 0.08, 0.13) : aPart < 2.5 ? coat : skin;
+  vColor = base * (0.62 + 0.3 * normal.y + 0.12 * normal.x);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}`;
+
+export const personVertex = /* glsl */ `
+${PERSON}
+attribute vec3 iCenter;
+attribute vec2 iHalf;
+attribute vec3 iWalk; // start, speed, look
 void main() {
   // Walk around the building's pavement. Everything follows from the time, so nothing is sent per frame.
   float around = 4.0 * (iHalf.x + iHalf.y);
@@ -179,28 +230,15 @@ void main() {
   else if (s < side.x + side.y) { at = vec2(iHalf.x, iHalf.y - (s - side.x)); heading = vec2(0.0, -1.0); }
   else if (s < 2.0 * side.x + side.y) { at = vec2(iHalf.x - (s - side.x - side.y), -iHalf.y); heading = vec2(-1.0, 0.0); }
   else { at = vec2(-iHalf.x, -iHalf.y + (s - 2.0 * side.x - side.y)); heading = vec2(0.0, 1.0); }
-  heading *= sign(iWalk.y);
-
-  vec3 foot = iCenter + vec3(at.x, 0.0, at.y);
-  float dist = distance(foot, cameraPosition);
-  if (dist > 85.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // only visible up close
-  float size = (0.88 + 0.24 * iWalk.z) * (1.0 - smoothstep(60.0, 85.0, dist));
-
-  float stride = sin(uTime * abs(iWalk.y) * 13.0 + iWalk.x * 40.0);
-  vec3 p = position;
-  if (aPart < 1.5) p.z += (aPart < 0.5 ? 1.0 : -1.0) * stride * 0.09 * (1.0 - smoothstep(0.0, 0.24, p.y));
-  p.y += abs(stride) * 0.012;
-  p *= size;
-  vWorld = foot + vec3(-p.x * heading.y - p.z * heading.x, p.y, p.x * heading.x - p.z * heading.y);
-
-  float hue = fract(iWalk.z * 7.31);
-  vec3 coat = hue < 0.2 ? vec3(0.62, 0.16, 0.14) : hue < 0.4 ? vec3(0.16, 0.3, 0.58) : hue < 0.6 ? vec3(0.62, 0.52, 0.34)
-    : hue < 0.8 ? vec3(0.2, 0.42, 0.34) : vec3(0.5, 0.5, 0.55);
-  vec3 skin = mix(vec3(0.3, 0.17, 0.1), vec3(0.75, 0.53, 0.4), fract(iWalk.z * 3.77));
-  vec3 base = aPart < 1.5 ? vec3(0.07, 0.08, 0.13) : aPart < 2.5 ? coat : skin;
-  vColor = base * (0.62 + 0.3 * normal.y + 0.12 * normal.x);
-  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+  drawPerson(iCenter + vec3(at.x, 0.0, at.y), heading * sign(iWalk.y), abs(iWalk.y), iWalk.z);
 }`;
+
+export const walkerVertex = /* glsl */ `
+${PERSON}
+attribute vec3 iPlace;
+attribute vec3 iFacing; // direction, and 1 while walking
+attribute float iLook;
+void main() { drawPerson(iPlace, iFacing.xy, iFacing.z * 0.8, iLook); }`;
 
 export const personFragment = /* glsl */ `
 ${FOG}
