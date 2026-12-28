@@ -1,8 +1,9 @@
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { type RefObject, useEffect, useMemo } from 'react';
 import { Vector3 } from 'three';
 import { type Box, chooseLabels, type LabelCandidate } from '../city/labels.ts';
 import type { CityLayout, District } from '../city/layout.ts';
+import { useFrame } from './frame.ts';
 
 interface Props {
   layout: CityLayout;

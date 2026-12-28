@@ -1,7 +1,7 @@
 import { type CityGraph, type FileNode, OTHER_LANGUAGE } from '@codeverse/shared';
 import { Canvas } from '@react-three/fiber';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
-import { Component, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { floorsOf } from '../city/floors.ts';
 import type { Building } from '../city/layout.ts';
 import { MAX_CARS, Traffic } from '../city/driving.ts';
@@ -13,6 +13,9 @@ import { useAtmosphere } from './atmosphere.ts';
 import { Buildings } from './Buildings.tsx';
 import { type CameraMode, CameraRig } from './CameraRig.tsx';
 import { Cars } from './Cars.tsx';
+import { CityError } from './CityError.tsx';
+import { ContextKeeper } from './ContextKeeper.tsx';
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { piecesOf } from './floorPieces.ts';
 import { Hover } from './Hover.tsx';
 import { Labels } from './Labels.tsx';
@@ -59,32 +62,49 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
     const file = opened && graph.nodes.find((n): n is FileNode => n.kind === 'file' && n.id === opened.id);
     if (!file) return null;
     const { shape, color } = graph.languages.find((l) => l.id === file.language) ?? OTHER_LANGUAGE;
-    const floors = floorsOf(file);
-    return { building: opened, shape, color, floors, pieces: piecesOf(floors, shape) };
+    try {
+      const floors = floorsOf(file);
+      return { building: opened, shape, color, floors, pieces: piecesOf(floors, shape) };
+    } catch (error) {
+      console.error('The x-ray failed.', error);
+      return null;
+    }
   }, [graph, layout, selected]);
-  const floor = inside?.floors[pointed.floor];
+  /** Building whose x-ray failed. It stays an ordinary building. */
+  const [opaque, setOpaque] = useState(-1);
+  const xray = selected === opaque ? null : inside;
+  const floor = xray?.floors[pointed.floor];
   // Cars stand for imports only, so other kinds of dependencies get a route but no cars.
   const trips = useMemo(() => (focus ? [...focus.incoming, ...focus.outgoing].filter((t) => t.edge.kind === 'imports') : plan.trips), [focus, plan]);
   // The lights keep their rhythm when other cars take over.
   const clock = useMemo(() => ({ time: 0, streets }), [streets]);
   const traffic = useMemo(() => new Traffic(trips, streets, MAX_CARS, clock.time), [trips, streets, clock]);
 
+  const [lost, setLost] = useState(false);
+  const [rebuilds, setRebuilds] = useState(0);
+  const rebuild = useCallback(() => setRebuilds((now) => now + 1), []);
+
   return (
     <div className="city">
-      <SceneBoundary>
-        <Canvas flat dpr={[1, 2]} camera={{ fov: 42 }} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}>
+      <ErrorBoundary what="The city" fallback={(error) => <CityError error={error} />}>
+        <Canvas key={rebuilds} flat dpr={[1, 2]} camera={{ fov: 42 }} gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}>
+          <ContextKeeper rebuilds={rebuilds} onLost={setLost} onRebuild={rebuild} />
           <CameraRig layout={layout} mode={mode} onToggleFly={toggleFly} panelOpen={panelOpen} selected={selected} />
           <Surroundings layout={layout} atmosphere={atmosphere} dimmed={focus !== null} moving={alive || !prefersLessMotion()} />
           <Streets layout={layout} streets={streets} loads={plan.loads} atmosphere={atmosphere} />
-          <Buildings layout={layout} languages={graph.languages} atmosphere={atmosphere} hovered={hovered} selected={selected} focus={focus} />
-          {inside && <XRay {...inside} atmosphere={atmosphere} hoveredFloor={hoveredFloor} marked={marked} />}
+          <Buildings layout={layout} languages={graph.languages} atmosphere={atmosphere} hovered={hovered} xray={xray !== null} selected={selected} focus={focus} />
+          {xray && (
+            <ErrorBoundary key={selected} what="The x-ray" fallback={() => null} onError={() => setOpaque(selected)}>
+              <XRay {...xray} atmosphere={atmosphere} hoveredFloor={hoveredFloor} marked={marked} />
+            </ErrorBoundary>
+          )}
           {focus && <Routes focus={focus} atmosphere={atmosphere} />}
           {alive && <Cars traffic={traffic} clock={clock} layout={layout} languages={graph.languages} atmosphere={atmosphere} />}
           {alive && <TrafficLights streets={streets} clock={clock} atmosphere={atmosphere} />}
           {alive && <CrossingPeople traffic={traffic} atmosphere={atmosphere} />}
           {alive && <People people={plan.people} layout={layout} atmosphere={atmosphere} />}
           <Hover
-            layout={layout} hovered={hovered} selected={selected} pieces={inside?.pieces ?? NONE} hoveredFloor={hoveredFloor}
+            layout={layout} hovered={hovered} selected={selected} pieces={xray?.pieces ?? NONE} hoveredFloor={hoveredFloor}
             tooltip={tooltip} onHover={point} onSelect={select}
           />
           <Labels layout={layout} container={labels} />
@@ -92,7 +112,8 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
             <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.62} luminanceSmoothing={0.25} radius={0.6} />
           </EffectComposer>
         </Canvas>
-      </SceneBoundary>
+      </ErrorBoundary>
+      {lost && <p className="notice" role="status">The browser took the graphics away. Bringing the city back.</p>}
       <div className="labels" ref={labels} aria-hidden="true" />
       <div className="tooltip" ref={tooltip} hidden={!building}>
         {floor ? (
@@ -110,11 +131,11 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
         )}
       </div>
       <div className="bottom" data-covers-city>
-        <Controls mode={mode} selecting={focus !== null} />
+        <Controls mode={mode} selecting={focus !== null} floors={xray !== null} />
       </div>
       {selected !== -1 && (
         <FileDetails
-          key={selected} marked={inside?.floors[marked] ?? null} graph={graph} id={layout.buildings[selected]!.id} onOpen={openFile} onClose={() => setTrail([])}
+          key={selected} marked={xray?.floors[marked] ?? null} graph={graph} id={layout.buildings[selected]!.id} onOpen={openFile} onClose={() => setTrail([])}
           onBack={trail.length > 1 ? () => setTrail(trail.slice(0, -1)) : null}
         />
       )}
@@ -125,26 +146,15 @@ export function CityView({ graph, plan, alive, panelOpen }: Props) {
 const NONE: never[] = [];
 const count = (value: number | null): string => value?.toLocaleString() ?? 'not measured';
 
-function Controls({ mode, selecting }: { mode: CameraMode; selecting: boolean }) {
+function Controls({ mode, selecting, floors }: { mode: CameraMode; selecting: boolean; floors: boolean }) {
   const keys: [string, string][] = mode === 'orbit'
     ? [['Drag', 'rotate'], ['Right-drag', 'move'], ['Scroll', 'zoom'], ['F', 'fly'], ['R', 'reset']]
     : [['WASD', 'fly'], ['Q E', 'down, up'], ['Shift', 'faster'], ['Drag', 'look'], ['F', 'orbit'], ['R', 'reset']];
-  if (selecting) keys.push(['Click', 'pick a floor']);
+  if (floors) keys.push(['Click', 'pick a floor']);
   keys.push(selecting ? ['Esc', 'close'] : ['Click', 'open a file']);
   return (
     <dl className="controls">
       {keys.map(([key, action]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{action}</dd></div>)}
     </dl>
   );
-}
-
-/** Shows a message instead of a blank page when WebGL is missing. */
-class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  override render() {
-    return this.state.failed
-      ? <p className="error" role="alert">The city could not be drawn. It needs WebGL 2; check that hardware acceleration is on in your browser.</p>
-      : this.props.children;
-  }
 }

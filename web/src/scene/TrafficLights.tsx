@@ -1,9 +1,9 @@
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { DynamicDrawUsage, InstancedBufferAttribute, Mesh, ShaderMaterial } from 'three';
 import type { StreetPlan } from '../city/lanes.ts';
 import { lightAt, signalOf } from '../city/signals.ts';
 import type { Atmosphere } from './atmosphere.ts';
+import { useFrame } from './frame.ts';
 import { setInstances } from './instances.ts';
 import { boxes } from './parts.ts';
 import { signalFragment, signalVertex } from './streetShaders.ts';

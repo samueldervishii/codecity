@@ -15,6 +15,8 @@ interface Props {
   atmosphere: Atmosphere;
   /** Shared uniform holding the index of the hovered building, so hovering redraws nothing in React. */
   hovered: { value: number };
+  /** The selected building is drawn by the x-ray, so it is left out here. */
+  xray: boolean;
   selected: number;
   focus: Focus | null;
 }
@@ -23,7 +25,7 @@ interface Props {
 const Role = { dimmed: 0, normal: 1, incoming: 2, outgoing: 3, selected: 4 } as const;
 
 /** All buildings: one draw call per silhouette. */
-export function Buildings({ layout, languages, atmosphere, hovered, selected, focus }: Props) {
+export function Buildings({ layout, languages, atmosphere, hovered, xray, selected, focus }: Props) {
   const meshes = useMemo(() => {
     const styles = new Map([OTHER_LANGUAGE, ...languages].map((l) => [l.id, { shape: l.shape, color: new Color(l.color) }]));
     const other = styles.get(OTHER_LANGUAGE.id)!;
@@ -59,11 +61,11 @@ export function Buildings({ layout, languages, atmosphere, hovered, selected, fo
     const outgoing = new Set(focus?.outgoing.map((trip) => trip.target));
     for (const { roles, indices } of meshes) {
       indices.forEach((index, i) => {
-        roles.array[i] = !focus ? Role.normal : index === selected ? Role.selected
+        roles.array[i] = !focus ? Role.normal : index === selected ? (xray ? Role.selected : Role.normal)
           : outgoing.has(index) ? Role.outgoing : focus.neighbors.has(index) ? Role.incoming : Role.dimmed;
       });
       roles.needsUpdate = true;
     }
-  }, [meshes, focus, selected]);
+  }, [meshes, focus, selected, xray]);
   return meshes.map(({ shape, geometry, material }) => <mesh key={shape} geometry={geometry} material={material} frustumCulled={false} />);
 }

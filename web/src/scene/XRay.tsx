@@ -1,12 +1,13 @@
 import type { ShapeId } from '@codeverse/shared';
-import { useFrame } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { Color, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { Color, Mesh, ShaderMaterial, Vector3, type WebGLRenderer } from 'three';
 import type { Floor } from '../city/floors.ts';
 import type { Building } from '../city/layout.ts';
 import { prefersLessMotion } from '../state/motion.ts';
 import type { Atmosphere } from './atmosphere.ts';
 import { floorGeometry, type Piece } from './floorPieces.ts';
+import { useFrame } from './frame.ts';
 import { floorFragment, floorVertex, glassFragment, glassVertex } from './shaders.ts';
 import { buildingShape } from './shapes.ts';
 
@@ -42,6 +43,16 @@ export function XRay({ building, shape, color, floors, pieces, atmosphere, hover
   }, [building, shape, color, floors, pieces, atmosphere, hoveredFloor]);
   useEffect(() => { markedFloor.value = marked; }, [markedFloor, marked]);
   useEffect(() => () => meshes.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); }), [meshes]);
-  useFrame((_, delta) => { reveal.value = Math.min(1, reveal.value + Math.min(delta, 0.05) * 1.1); });
+  const gl = useThree((state) => state.gl);
+  useFrame((_, delta) => {
+    reveal.value = Math.min(1, reveal.value + Math.min(delta, 0.05) * 1.1);
+    // Three.js only logs a shader that does not compile, and the building would be gone.
+    for (const { material } of meshes) if (refused(gl, material)) throw new Error('The graphics driver refused a shader of the x-ray.');
+  });
   return meshes.map((mesh) => <primitive key={mesh.uuid} object={mesh} />);
+}
+
+function refused(gl: WebGLRenderer, material: ShaderMaterial): boolean {
+  const { currentProgram } = gl.properties.get(material) as { currentProgram?: { diagnostics?: { runnable: boolean } } };
+  return currentProgram?.diagnostics?.runnable === false && !gl.getContext().isContextLost();
 }

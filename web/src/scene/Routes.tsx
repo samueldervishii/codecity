@@ -1,8 +1,9 @@
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, GreaterDepth, MaxEquation, Mesh, OneFactor, ShaderMaterial } from 'three';
 import type { Focus, Trip } from '../city/traffic.ts';
 import type { Atmosphere } from './atmosphere.ts';
+import { useFrame } from './frame.ts';
 import { routeFragment, routeVertex } from './streetShaders.ts';
 import { INCOMING, OUTGOING } from './theme.ts';
 

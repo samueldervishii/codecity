@@ -1,9 +1,10 @@
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { type RefObject, useEffect, useMemo, useRef } from 'react';
 import { Raycaster, Vector2 } from 'three';
 import type { Building, CityLayout } from '../city/layout.ts';
 import { pick } from '../city/pick.ts';
 import { type Piece, pickFloor } from './floorPieces.ts';
+import { useFrame } from './frame.ts';
 
 interface Props {
   layout: CityLayout;

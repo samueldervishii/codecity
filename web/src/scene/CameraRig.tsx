@@ -1,11 +1,12 @@
 import { OrbitControls } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import { Euler, MathUtils, type PerspectiveCamera, Spherical, Vector3 } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { frameBuilding, frameCity, type View } from '../city/framing.ts';
 import type { CityLayout } from '../city/layout.ts';
 import { prefersLessMotion } from '../state/motion.ts';
+import { useFrame } from './frame.ts';
 
 export type CameraMode = 'orbit' | 'fly';
 interface Props {
@@ -101,10 +102,11 @@ export function CameraRig({ layout, mode, onToggleFly, panelOpen, selected }: Pr
 
   // Fly in when a city opens. People who prefer less motion start at the end.
   useEffect(() => {
-    leaveInput();
-    goal.current = 'city';
     camera.far = reach * 30;
     camera.updateProjectionMatrix();
+    if (selected !== -1) return; // a new canvas after a lost context: the effect above goes to the building
+    leaveInput();
+    goal.current = 'city';
     const to = cityPose();
     const from: Pose = {
       target: to.target.clone(),

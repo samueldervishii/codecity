@@ -1,10 +1,10 @@
 import type { CityGraph } from '@codeverse/shared';
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { AdditiveBlending, BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
 import type { CityLayout } from '../city/layout.ts';
 import type { Traffic } from '../city/driving.ts';
 import type { Atmosphere } from './atmosphere.ts';
+import { useFrame } from './frame.ts';
 import { boxes } from './parts.ts';
 import { beamFragment, beamVertex, carFragment, carVertex } from './streetShaders.ts';
 

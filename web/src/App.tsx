@@ -1,6 +1,8 @@
 import { lazy, Suspense, useState } from 'react';
 import { CityPanel } from './panel/CityPanel.tsx';
 import { RepoForm } from './panel/RepoForm.tsx';
+import { CityError } from './scene/CityError.tsx';
+import { ErrorBoundary } from './scene/ErrorBoundary.tsx';
 import { useCityPlan } from './state/cityPlan.ts';
 import { prefersLessMotion } from './state/motion.ts';
 import { useCity } from './state/useCity.ts';
@@ -25,7 +27,9 @@ export function App() {
   const key = city.graphId ?? city.graph.repo.name;
   return (
     <>
-      <Suspense fallback={null}><CityView key={key} graph={city.graph} plan={plan} alive={alive} panelOpen={panelOpen} /></Suspense>
+      <ErrorBoundary key={key} what="The city" fallback={(error) => <CityError error={error} />}>
+        <Suspense fallback={null}><CityView key={key} graph={city.graph} plan={plan} alive={alive} panelOpen={panelOpen} /></Suspense>
+      </ErrorBoundary>
       <CityPanel city={city} plan={plan} open={panelOpen} onToggle={() => setPanelOpen(!panelOpen)} alive={alive} onAlive={setAlive}>
         {/* A new form for each city, so that it always describes the one on screen. */}
         <RepoForm key={key} busy={busy} job={job} error={error} onSubmit={submit} url={city.graph.repo.url} includeTests={city.graph.options.includeTests} />

@@ -1,4 +1,3 @@
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import {
   BoxGeometry, CylinderGeometry, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, BackSide, type BufferGeometry,
@@ -6,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type CityLayout, PLATFORM_STEP } from '../city/layout.ts';
 import type { Atmosphere } from './atmosphere.ts';
+import { useFrame } from './frame.ts';
 import { setInstances } from './instances.ts';
 import * as shaders from './shaders.ts';
 import { HORIZON, ZENITH } from './theme.ts';

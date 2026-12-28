@@ -1,9 +1,9 @@
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { Mesh, ShaderMaterial } from 'three';
 import type { CityLayout } from '../city/layout.ts';
 import type { Pedestrian } from '../city/people.ts';
 import type { Atmosphere } from './atmosphere.ts';
+import { useFrame } from './frame.ts';
 import { setInstances } from './instances.ts';
 import { boxes } from './parts.ts';
 import { personFragment, personVertex } from './streetShaders.ts';
